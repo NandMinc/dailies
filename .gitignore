@@ -1,0 +1,33 @@
+# Installed packages and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Test output
+test-results/
+playwright-report/
+coverage/
+
+# Secrets: API keys and anything like them never go in git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data and databases
+*.db
+*.sqlite
+*.sqlite3
+.data/
+
+# Personal Claude notes
+CLAUDE.local.md
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

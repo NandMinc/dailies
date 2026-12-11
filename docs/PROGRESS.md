@@ -8,6 +8,7 @@ Update your row and add a log line in the same PR as the work.
 | Task (issue) | Who | Files it owns | State |
 | --- | --- | --- | --- |
 | Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups asked for on PR #2 |
+| Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.*`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Draft PR; builds on #6 once merged |
 
 ## Decisions
 

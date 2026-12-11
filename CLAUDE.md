@@ -4,8 +4,8 @@ A website on pacificfish.ca, built by Matt and Nathan, each working with Claude 
 This file is shared: both Claudes follow it. Keep personal notes in your own Claude memory (or an
 untracked `CLAUDE.local.md`), not here.
 
-**What the app is, its stack and its design are not decided yet.** When they are, describe them
-under "The product" and "Stack and commands" below, and put the full design in `docs/DESIGN.md`.
+The product and stack are described below; the fuller design and its open questions are in
+`docs/DESIGN.md`. Keep all three up to date as they change.
 
 ## Working together (two Claudes on two machines)
 
@@ -47,12 +47,24 @@ merged PR ignores later pushes.
 
 ## The product
 
-Not decided yet.
+A home for daily puzzle games ("-dles": Wordle, Connections, Worldle and the rest). The page lists
+the games with links to each, search and category filters, a "played today" tracker that resets at
+local midnight, and pinned favourites. Progress lives in the browser's localStorage; there are no
+accounts and no server-side data yet. The look and the feature set are still to be tuned.
 
 ## Stack and commands
 
-Not decided yet. Once there is code, list here the first-time setup, the dev server, `npm test`
-(everything, run before every PR) and the quick loop while working.
+Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 18 or later.
+
+- First-time setup: `npm install`
+- Dev server: `npm run dev` (hot reload)
+- `npm test`: everything; run before every PR. `npm run test:watch` while working.
+- `npm run build`: production build into `dist/`; `npm run preview` serves it.
+
+Where things live: the game list and categories are data in `src/data/games.js` (adding a game is
+one entry there); `src/main.js` renders the page; `src/components/` holds markup builders;
+`src/lib/` holds plain logic (storage, HTML escaping) with its tests beside it as `*.test.js`.
+Game `id`s are storage keys: never rename one that has shipped.
 
 ## Rules
 

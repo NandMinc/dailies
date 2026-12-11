@@ -9,7 +9,9 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
 - Search (matches name, description, category and tags) and one filter button per category that
   has games.
 - "Played today": pressing Play or Mark done marks a game played. A bar shows how many of all games
-  are done. The list clears at local midnight, checked whenever the tab becomes visible again.
+  are done. The list clears at local midnight: every change and redraw first rolls the state over
+  to the current day (`rollOver` in `src/lib/storage.js`), a timer redraws the page just after
+  midnight, and the page reloads its state whenever the tab becomes visible again.
 - Pinned games (★) sort to the top and stay pinned across days.
 - Light and dark themes follow the system setting.
 

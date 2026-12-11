@@ -1,6 +1,15 @@
 import './styles.css';
 import { CATEGORIES, GAMES } from './data/games.js';
-import { loadState, saveState, toggleIn } from './lib/storage.js';
+import {
+  loadState,
+  markPlayed,
+  msUntilNextMidnight,
+  rollOver,
+  saveState,
+  todayKey,
+  toggleFavorite,
+  togglePlayed,
+} from './lib/storage.js';
 import { escapeHtml } from './lib/html.js';
 import { gameCard } from './components/gameCard.js';
 
@@ -65,6 +74,8 @@ function matches(game) {
 }
 
 function render() {
+  // Never draw yesterday's progress, even if the day changed while the tab sat open.
+  state = rollOver(state, todayKey());
   const { favorites, played } = state;
 
   // Pinned games first; otherwise keep the order from games.js.
@@ -94,8 +105,9 @@ function render() {
   }
 }
 
-function update(next) {
-  state = { ...state, ...next };
+/** Apply a change from storage.js (each takes state, id and today) and save it. */
+function apply(change, id) {
+  state = change(state, id, todayKey());
   saveState(state);
   render();
 }
@@ -116,22 +128,15 @@ els.grid.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action]');
   if (!target) return;
   const { action, id } = target.dataset;
-  const { played, favorites } = state;
 
   if (action === 'play') {
     // Let the link open normally, then record that it was played. Deferred so the
     // re-render doesn't replace the link while the browser is still following it.
-    if (!played.ids.includes(id)) {
-      setTimeout(() => {
-        if (!state.played.ids.includes(id)) {
-          update({ played: { ...state.played, ids: [...state.played.ids, id] } });
-        }
-      });
-    }
+    setTimeout(() => apply(markPlayed, id));
   } else if (action === 'played') {
-    update({ played: { ...played, ids: toggleIn(played.ids, id) } });
+    apply(togglePlayed, id);
   } else if (action === 'favorite') {
-    update({ favorites: toggleIn(favorites, id) });
+    apply(toggleFavorite, id);
   }
 });
 
@@ -144,5 +149,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refresh();
 });
 window.addEventListener('storage', refresh);
+
+// Redraw just after each local midnight, for a tab left open and visible overnight.
+// (Background tabs may delay the timer; the visibilitychange refresh covers those.)
+function scheduleMidnight() {
+  setTimeout(() => {
+    refresh();
+    scheduleMidnight();
+  }, msUntilNextMidnight(new Date()) + 1000);
+}
+scheduleMidnight();
 
 render();

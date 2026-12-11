@@ -106,7 +106,7 @@ Decide before the step that needs them, and record the answer here.
 
 ## Stack and commands
 
-Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 18 or later.
+Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 24 or later (as on Honed and in CI).
 
 - First-time setup: `npm install`
 - Dev server: `npm run dev` (hot reload)

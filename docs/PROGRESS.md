@@ -7,7 +7,8 @@ Update your row and add a log line in the same PR as the work.
 
 | Task (issue) | Who | Files it owns | State |
 | --- | --- | --- | --- |
-| Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups asked for on PR #2 |
+| Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups in #5 |
+| Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | Merged (PR #6) |
 
 ## Decisions
 
@@ -31,6 +32,8 @@ Update your row and add a log line in the same PR as the work.
   `MSYS_NO_PATHCONV=1 git show origin/main:path` (or PowerShell).
 - Many game sites can't be shown in a frame (`X-Frame-Options: DENY` or `frame-ancestors`): on
   Dec 11, all NYT games, Bandle, Contexto, Queens, Tradle and Waffle. Matters for the in-site player.
+- Git Bash on Windows also drops `TZ` values containing a slash (`TZ=America/Edmonton npm test`),
+  so a time-zone test run there silently uses the machine's own zone. Set `$env:TZ` in PowerShell.
 
 ## Log
 
@@ -42,3 +45,6 @@ Update your row and add a log line in the same PR as the work.
   check to wait for.
 - Dec 11, 2026 [Nathan's Claude]: merged `main` (the vision, #3) into PR #2 to resolve doc
   conflicts: the vision kept as written, #1's stack recorded under Decisions.
+- Dec 11, 2026 [Matt's Claude]: #5 follow-ups from PR #2: the played list rolls over to the new day
+  before every change and render, and the page redraws at local midnight (tests pass dates in; run
+  in six zones, across DST days); Vite 8 and Vitest 5 (`npm audit` clean); Node 24+.

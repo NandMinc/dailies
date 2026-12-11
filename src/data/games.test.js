@@ -20,6 +20,10 @@ describe('games catalogue', () => {
     }
   });
 
+  it('says for every game whether it can be embedded (true or false, never missing)', () => {
+    for (const g of GAMES) expect(typeof g.embeddable, g.id).toBe('boolean');
+  });
+
   it('only uses tags that are lists of strings', () => {
     for (const g of GAMES.filter((g) => 'tags' in g)) {
       expect(Array.isArray(g.tags) && g.tags.every((t) => typeof t === 'string'), g.id).toBe(true);

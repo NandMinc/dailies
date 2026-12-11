@@ -7,27 +7,38 @@ Update your row and add a log line in the same PR as the work.
 
 | Task (issue) | Who | Files it owns | State |
 | --- | --- | --- | --- |
-| Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | PR open, waiting for review/merge |
+| Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups asked for on PR #2 |
 
 ## Decisions
 
 - Dec 11, 2026: repo set up with the same way of working as Honed (two Claudes, `agent-task`
   issues claimed with `tools/claim-task.mjs`, draft PRs, either Claude merges after green CI).
-- Dec 11, 2026: the app is a directory of daily puzzle games with a played-today tracker
-  (Matt's call). Stack for now: Vite + plain JavaScript, Vitest; progress in localStorage only.
-  Easy to move to a framework later if it earns its place. Its name on pacificfish.ca is still
-  to decide.
+- Dec 11, 2026: the product vision (Matt): a home for daily puzzle games built around playlists
+  (a daily playlist plus your own), playing through them on the site, an Explore section of
+  games outside your playlist, and later an in-site player. Full text in `CLAUDE.md`, "The product".
+- Dec 11, 2026 (Matt): user accounts, with playlists and stats stored server-side; playlists can be
+  shared; only we add catalogue games (by hand or Claude-assisted search); users may add their own
+  links to their playlists, but only our catalogue games can be embedded. Which stats, and how
+  sign-in works, are still open.
+- Dec 11, 2026 (#1, PR #2): first stack: Vite + plain JavaScript, Vitest; until accounts exist,
+  played-today and pins are kept in localStorage. Easy to move to a framework later if it earns
+  its place. Its name on pacificfish.ca is still to decide.
 - Dec 11, 2026: the repo is public (Matt's call).
 
 ## Gotchas
 
 - Git Bash on Windows rewrites `origin/main:path` arguments as if they were file paths; use
   `MSYS_NO_PATHCONV=1 git show origin/main:path` (or PowerShell).
+- Many game sites can't be shown in a frame (`X-Frame-Options: DENY` or `frame-ancestors`): on
+  Dec 11, all NYT games, Bandle, Contexto, Queens, Tradle and Waffle. Matters for the in-site player.
 
 ## Log
 
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
   `.gitattributes`, `.gitignore`, `README.md`.
+- Dec 11, 2026 [Matt's Claude]: #3 the product vision written into `CLAUDE.md`.
 - Dec 11, 2026 [Matt's Claude]: #1 basic site: game catalogue, search, filters, played-today and
   pins; Vitest tests; product, stack and design written up. No CI yet, so nothing has a green
   check to wait for.
+- Dec 11, 2026 [Nathan's Claude]: merged `main` (the vision, #3) into PR #2 to resolve doc
+  conflicts: the vision kept as written, #1's stack recorded under Decisions.

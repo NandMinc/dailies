@@ -4,8 +4,9 @@ A website on pacificfish.ca, built by Matt and Nathan, each working with Claude 
 This file is shared: both Claudes follow it. Keep personal notes in your own Claude memory (or an
 untracked `CLAUDE.local.md`), not here.
 
-**What the app is, its stack and its design are not decided yet.** When they are, describe them
-under "The product" and "Stack and commands" below, and put the full design in `docs/DESIGN.md`.
+**What the app is** is under "The product" below: read it before building anything, and check new
+work against it. The stack and detailed design go under "Stack and commands" and in
+`docs/DESIGN.md`.
 
 ## Working together (two Claudes on two machines)
 
@@ -47,7 +48,49 @@ merged PR ignores later pushes.
 
 ## The product
 
-Not decided yet.
+Matt's vision (Dec 11, 2026). Change it only when Matt or Nathan says so, and log the change in
+`docs/PROGRESS.md` under "Decisions".
+
+**The problem.** People who play daily puzzle games ("-dles": Wordle, Connections, Worldle and
+hundreds more) keep track of them through huge Reddit threads and lists of links, and open a
+dozen tabs every morning. Dailies replaces those lists with one place to find games, keep the ones
+you play, and get through them each day.
+
+**Playlists are the heart of it.**
+- Everyone has a **daily playlist**: the games they play every day, in their order. They can make
+  **other playlists** too (a quick weekday set, a music set, one to play with friends).
+- You add and remove games from a playlist anywhere you see a game, and reorder it.
+- **Playing a playlist** is the main thing you do on the site: start your daily playlist and the
+  site walks you through it, one game after another, keeping track of which you've done today.
+  Tomorrow it resets.
+
+**Explore** is for after your playlist, or for finding new games: a shuffled stream of games that
+aren't in your playlist. Play one at random, keep going if you're still in the mood (alone or with
+friends), and add any you like to a playlist.
+
+**Stretch goal, later: play inside Dailies.** Instead of a new tab per game, the game opens in a
+frame inside the site, so a whole playlist plays in one place. Known limit: many sites forbid
+being framed. On Dec 11, 10 of our 21 games refused it (all NYT games, Bandle, Contexto, Queens,
+Tradle and Waffle send `X-Frame-Options` or `frame-ancestors`); the rest didn't, though some
+may still break inside a frame. So the in-site player has to fall back to a new tab per game, and
+each game should record whether it can be framed. Framing other sites also needs an explicit
+exception to the "nothing loaded from other sites" rule below (a `frame-src` list in the CSP):
+agree that before building it.
+
+**Order to build in.**
+1. The catalogue: a list of games with name, link, category and description (#1 / PR #2 builds a
+   first page of it).
+2. Playlists: the daily playlist, then your own; add, remove, reorder; play through one with
+   today's progress.
+3. Explore: shuffled games not in your playlist, with "add to playlist".
+4. The in-site player, with the new-tab fallback.
+
+**Open questions** (decide before the step that needs them, and record the answer here):
+- Where playlists live: only in the browser to start, or accounts so they follow you between
+  devices? Accounts mean a server, sign-in and storing user data (see "Privacy and security").
+- Can playlists be shared with friends (a link to "my daily playlist")?
+- Who adds games to the catalogue: only us, or can people suggest them?
+- Results and streaks: do we record scores, or only "done today"?
 
 ## Stack and commands
 

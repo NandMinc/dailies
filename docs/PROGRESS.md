@@ -8,7 +8,7 @@ Update your row and add a log line in the same PR as the work.
 | Task (issue) | Who | Files it owns | State |
 | --- | --- | --- | --- |
 | Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups in #5 |
-| Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | PR #6 open |
+| Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | Merged (PR #6) |
 
 ## Decisions
 

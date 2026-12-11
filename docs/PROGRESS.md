@@ -17,6 +17,10 @@ Update your row and add a log line in the same PR as the work.
 - Dec 11, 2026: the product vision (Matt): a home for daily puzzle games built around playlists
   (a daily playlist plus your own), playing through them on the site, an Explore section of
   games outside your playlist, and later an in-site player. Full text in `CLAUDE.md`, "The product".
+- Dec 11, 2026 (Matt): user accounts, with playlists and stats stored server-side; playlists can be
+  shared; only we add catalogue games (by hand or Claude-assisted search); users may add their own
+  links to their playlists, but only our catalogue games can be embedded. Which stats, and how
+  sign-in works, are still open.
 - Dec 11, 2026: the repo is public (Matt's call).
 
 ## Gotchas

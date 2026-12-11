@@ -80,17 +80,29 @@ agree that before building it.
 **Order to build in.**
 1. The catalogue: a list of games with name, link, category and description (#1 / PR #2 builds a
    first page of it).
-2. Playlists: the daily playlist, then your own; add, remove, reorder; play through one with
-   today's progress.
-3. Explore: shuffled games not in your playlist, with "add to playlist".
-4. The in-site player, with the new-tab fallback.
+2. Playlists: the daily playlist, then your own; add, remove, reorder; add your own links; play
+   through one with today's progress. Needs accounts and the server (see "Decided").
+3. Sharing playlists, and Explore: shuffled games not in your playlist, with "add to playlist".
+4. Stats, once we've decided what they are.
+5. The in-site player (catalogue games only), with the new-tab fallback.
 
-**Open questions** (decide before the step that needs them, and record the answer here):
-- Where playlists live: only in the browser to start, or accounts so they follow you between
-  devices? Accounts mean a server, sign-in and storing user data (see "Privacy and security").
-- Can playlists be shared with friends (a link to "my daily playlist")?
-- Who adds games to the catalogue: only us, or can people suggest them?
-- Results and streaks: do we record scores, or only "done today"?
+**Decided (Matt, Dec 11, 2026):**
+- **Accounts.** Users sign in, and their playlists, progress and stats live on our server and
+  follow them between devices. So there is a server with a database of user data: "Privacy and
+  security" below applies in full (no real user data in git, secrets never committed).
+- **Sharing.** Users can share playlists, e.g. a link to "my daily playlist" that a friend can
+  open and copy.
+- **The catalogue is ours.** Games are added by us: by hand, or by asking Claude to search the web
+  for popular daily games and propose entries, which we check before adding. Users can't add to
+  the catalogue.
+- **Users' own links.** A user can add any link of their own to their playlists. These are
+  private to that user, are never added to the catalogue or Explore, and always open in a new tab:
+  **only catalogue games we added can ever be embedded** in the in-site player.
+- **Stats.** We'll track stats of some kind, server-side. What exactly (done today, streaks,
+  scores, time) is not decided yet.
+
+**Still open:** which stats, and how sign-in works (email link, passwords, Google/Apple, ...).
+Decide before the step that needs them, and record the answer here.
 
 ## Stack and commands
 

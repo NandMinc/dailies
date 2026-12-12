@@ -110,17 +110,29 @@ Decide before the step that needs them, and record the answer here.
 
 ## Stack and commands
 
-Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 24 or later (as on Honed and in CI).
+Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests, Playwright for browser
+tests. Node 24 or later (as on Honed and in CI).
 
-- First-time setup: `npm install`
-- Dev server: `npm run dev` (hot reload)
-- `npm test`: everything; run before every PR. `npm run test:watch` while working.
-- `npm run build`: production build into `dist/`; `npm run preview` serves it.
+| Command | What it does |
+| --- | --- |
+| `npm install` then `npx playwright install chromium webkit` | First-time setup |
+| `npm run dev` | Dev server with hot reload (no security headers: those come from `server/`) |
+| `npm test` | Everything, before every PR: unit tests alongside build + browser tests (desktop, Android, iPhone) |
+| `npm test -- --project=desktop` | The quick loop: unit tests plus the browser tests on one device. Playwright's arguments pass through |
+| `npm run test:unit` / `npm run test:watch` | Vitest only (`src/`, `tools/`, `tests/*.test.mjs`) |
+| `npm run build` then `npm run serve` | The production build on http://127.0.0.1:4173 with the real headers |
+| `npm run check:embeds` | Re-check which games can be framed (fetches every game's site: by hand only, never in CI) |
 
 Where things live: the game list and categories are data in `src/data/games.js` (adding a game is
 one entry there); `src/main.js` renders the page; `src/components/` holds markup builders;
 `src/lib/` holds plain logic (storage, HTML escaping) with its tests beside it as `*.test.js`.
 Game `id`s are storage keys: never rename one that has shipped.
+`server/` is the production server (Node's own modules only): it serves `dist/`, answers `/healthz` and
+sends every security header (`server/headers.mjs`, tested in `tests/server.test.mjs`). Browser tests are
+in `tests/browsers/` and run against the built site through that server; they answer every request to
+another site themselves, so they never contact a game. They pin a time zone and a fake clock when time
+matters (`page.clock`); use a zone whose rules haven't changed, like `Pacific/Honolulu`, because browsers'
+zone data differs (on Dec 11, 2026 Chromium and WebKit disagreed about America/Edmonton).
 
 ## Rules
 
@@ -150,8 +162,13 @@ Game `id`s are storage keys: never rename one that has shipped.
 
 ## Hosting
 
-The home server runs the app as a container image (published by CI to `ghcr.io/nandminc/dailies`)
-in a TrueNAS app, its port on 127.0.0.1 behind a Cloudflare Tunnel. Nathan handles the server side.
-The server needs a `/healthz` that answers 200 when the app is up: deploys are checked against it
-and rolled back if it fails. After merging to `main`, wait for the publish run to finish before
-deploying.
+Live at https://dailies.pacificfish.ca once the server side is set up (Nathan handles it). The home
+server runs the image `ghcr.io/nandminc/dailies:main` in a TrueNAS app, its port on 127.0.0.1 behind a
+Cloudflare Tunnel; deploys are checked against `/healthz` and rolled back if it fails.
+
+`.github/workflows/publish.yml` (laid out like Honed's) tests every PR and push: `unit` (in UTC,
+America/Edmonton and America/Toronto), `browsers` (in Playwright's own container, whose tag must match
+`@playwright/test` in `package.json`) and `image` (built, then started read-only as an unprivileged
+user and checked) side by side. On `main` the image is pushed under the commit and `publish` moves
+`:main` once the tests pass; a merge of an already-tested PR skips the tests (`gate`). After merging,
+wait for main's run to finish before deploying.

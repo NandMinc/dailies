@@ -51,8 +51,9 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
   - after a game whose site sends `Cross-Origin-Opener-Policy` (LinkedIn's Queens sends
     `same-origin-allow-popups`): Chromium and Firefox then open the next game in a new tab;
     WebKit kept reusing the tab in testing;
-  - **if our own site sends COOP `same-origin`**: every game would open a new tab. Our server must
-    send `same-origin-allow-popups` or no COOP (noted on PR #8).
+  - **if our own site sent COOP `same-origin`**, every game would open a new tab, so
+    `server/headers.mjs` sends `same-origin-allow-popups`; `tests/browsers/playlist.spec.js` fails
+    if that changes.
   If the browser blocks the pop-up, the bar says so and offers an "Open <game>" link.
   The runner's position (current game, skips) lives only in the page; reloading ends the run but
   keeps today's progress, and "Continue" picks up at the next game not done.

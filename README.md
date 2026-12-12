@@ -11,10 +11,11 @@ Requires Node 24 or later.
 
 ```sh
 npm install
+npx playwright install chromium webkit   # once, for the browser tests
 npm run dev       # local dev server with hot reload
+npm test          # unit and browser tests (before every PR)
 npm run build     # production build into dist/
-npm run preview   # serve the production build
-npm test          # run the tests (before every PR)
+npm run serve     # serve it with the real server and headers on http://127.0.0.1:4173
 ```
 
 ## Layout
@@ -27,8 +28,13 @@ src/components/             markup: game card, playlist panel, runner bar
 src/lib/storage.js          the playlist and played-today, saved in localStorage
 src/lib/playlist.js         the playlist runner's "what's next" rule
 src/lib/html.js             HTML escaping helper
-src/**/*.test.js            Vitest unit tests, next to the code they test (tools/ too)
-tools/                      claim-task.mjs, check-embeddable.mjs
+src/**/*.test.js            Vitest unit tests, next to the code they test
+tools/                      claim-task.mjs, check-embeddable.mjs (+ its test), run-tests.mjs
+server/                     production server: serves dist/, /healthz, security headers
+tests/server.test.mjs       the server's tests
+tests/browsers/             Playwright tests (desktop, Android, iPhone) against the built site
+Dockerfile                  the image the home server runs (ghcr.io/nandminc/dailies)
+.github/workflows/          CI: tests every PR, publishes the image from main
 src/styles.css              styles; theme colours are CSS variables at the top
 public/                     static files served as-is (favicon)
 ```

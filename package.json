@@ -7,11 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "serve": "node server/server.mjs --port 4173",
+    "test": "node tools/run-tests.mjs",
+    "test:unit": "vitest run",
     "test:watch": "vitest",
+    "test:browsers": "vite build && playwright test",
     "check:embeds": "node tools/check-embeddable.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },

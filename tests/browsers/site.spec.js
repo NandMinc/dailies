@@ -46,18 +46,20 @@ test('search and category filters narrow the list', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Music', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('Mark done and pins are remembered after a reload', async ({ page }) => {
+test('Mark done and the playlist are remembered after a reload', async ({ page }) => {
   await page.goto('/');
   await card(page, 'waffle').getByRole('button', { name: 'Mark done' }).click();
   await expect(page.locator('.progress-text')).toHaveText(`1 of ${TOTAL} played today`);
-  await card(page, 'globle').getByRole('button', { name: 'Pin Globle' }).click();
-  await expect(page.locator('article.card').first()).toHaveAttribute('data-id', 'globle');
+  await card(page, 'globle').getByRole('button', { name: 'Add Globle to your daily playlist' }).click();
+  await expect(page.locator('.pl-name')).toHaveText(['Globle']);
 
   await page.reload();
   await expect(card(page, 'waffle')).toHaveClass(/is-played/);
-  await expect(page.locator('.progress-text')).toHaveText(`1 of ${TOTAL} played today`);
-  await expect(page.locator('article.card').first()).toHaveAttribute('data-id', 'globle');
-  await expect(card(page, 'globle').getByRole('button', { name: 'Unpin Globle' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pl-name')).toHaveText(['Globle']);
+  await expect(card(page, 'globle').getByRole('button', { name: 'Remove Globle from your daily playlist' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('Play opens the game in a new tab and counts it as played', async ({ page }) => {

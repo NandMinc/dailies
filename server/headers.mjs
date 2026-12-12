@@ -6,8 +6,10 @@
 //   frame-src 'none'. If the in-site player is ever built (CLAUDE.md, "The product", step 5), it
 //   needs frame-src limited to the embeddable games' origins, agreed first.
 // frame-ancestors 'none': no other site may show Dailies in a frame.
-// Cross-Origin-Opener-Policy: no other site's window can reach into this one. Game links already
-//   open with rel="noopener noreferrer", so this costs nothing.
+// Cross-Origin-Opener-Policy: same-origin-allow-popups. No other site that opens Dailies can reach
+//   into it, but the tabs Dailies opens itself keep their link. The playlist runner (#11) needs that
+//   link to send one reused tab from game to game; with `same-origin`, every game in a playlist
+//   would open in a new tab (tests/browsers/playlist.spec.js catches it).
 export const HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
@@ -22,7 +24,7 @@ export const HEADERS = {
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join('; '),
-  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',

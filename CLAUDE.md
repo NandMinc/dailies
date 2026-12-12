@@ -83,7 +83,9 @@ agree that before building it.
 1. The catalogue: a list of games with name, link, category and description (#1 / PR #2 builds a
    first page of it).
 2. Playlists: the daily playlist, then your own; add, remove, reorder; add your own links; play
-   through one with today's progress. Needs accounts and the server (see "Decided").
+   through one with today's progress. Needs accounts and the server (see "Decided"). Started in
+   #11: the daily playlist (kept in the browser until accounts exist) and the **playlist runner**,
+   which plays a playlist through one reused tab (see the discussion on #9).
 3. Sharing playlists, and Explore: shuffled games not in your playlist, with "add to playlist".
 4. Stats, once we've decided what they are.
 5. The in-site player (catalogue games only), with the new-tab fallback.

@@ -10,7 +10,8 @@ Update your row and add a log line in the same PR as the work.
 | Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups in #5 |
 | Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | Merged (PR #6) |
 | Embeddable field (#9) | Matt's Claude | `src/data/games*.js`, `tools/check-embeddable*`, `package.json` scripts, `docs/DESIGN.md` | Merged (PR #10) |
-| Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | PR #8, ready for review |
+| Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Merged (PR #8) |
+| Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 
 ## Decisions
 
@@ -45,6 +46,13 @@ Update your row and add a log line in the same PR as the work.
 - The browser tests run against `dist/`: after changing `src/` by hand, rebuild (`npm run
   test:browsers` and `npm test` do) or Playwright tests the old build.
 
+- The playlist runner needs the opener link to its player tab. Our server must not send
+  `Cross-Origin-Opener-Policy: same-origin` (use `same-origin-allow-popups`), and games whose sites
+  send COOP (Queens) make the next game open in a new tab in Chromium and Firefox.
+- Safari/WebKit doesn't focus a button on mouse click, so focus tests there must use the keyboard.
+- `gh pr merge` straight after a push can fail with "not mergeable" while GitHub is still working
+  it out; check `gh pr view <n> --json mergeStateStatus` and retry.
+
 ## Log
 
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
@@ -65,3 +73,11 @@ Update your row and add a log line in the same PR as the work.
   `frame-src 'none'`), `Dockerfile`, CI (`gate`, `unit` in three zones, `browsers`, `image` checked
   read-only, `publish` to `ghcr.io/nandminc/dailies:main`), first browser tests incl. the midnight
   rollover with `page.clock` (fails with #5's fix removed). `check:embeds` stays out of CI.
+- Dec 11, 2026 [Matt's Claude]: #11 daily playlist (replaces the pins, which migrate into it) and
+  the playlist runner (one reused `dailies-player` tab; Done, next / Skip / Reopen / Stop). Rules
+  unit-tested; whole flow checked in Chromium, Firefox and WebKit with stubbed game sites, including
+  a COOP site, a closed player tab, a blocked pop-up and the pin migration; now also in
+  `tests/browsers/playlist.spec.js`. Our COOP changed from `same-origin` to
+  `same-origin-allow-popups`: with `same-origin` the runner opened every game in a new tab (the
+  new browser test failed that way before the change). The pins test in `site.spec.js` now uses
+  the playlist.

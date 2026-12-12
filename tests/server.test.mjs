@@ -49,7 +49,8 @@ describe('server', () => {
     expect(csp.join('; ')).not.toMatch(/unsafe-(inline|eval)/);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+    // Not plain same-origin: the playlist runner keeps its link to the tab it opens (headers.mjs).
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin-allow-popups');
   });
 
   it('puts the headers on errors too', async () => {

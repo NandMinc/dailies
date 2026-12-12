@@ -2,7 +2,7 @@
 
 What Dailies is and how it's built. `CLAUDE.md` has the short version; this is the longer one.
 
-## What it does now (first version, #1)
+## What it does now
 
 - One page listing daily puzzle games as cards: name, category, one-line description, a **Play**
   link (opens the game in a new tab) and a **Mark done** button.
@@ -12,7 +12,16 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
   are done. The list clears at local midnight: every change and redraw first rolls the state over
   to the current day (`rollOver` in `src/lib/storage.js`), a timer redraws the page just after
   midnight, and the page reloads its state whenever the tab becomes visible again.
-- Pinned games (★) sort to the top and stay pinned across days.
+- **Daily playlist** (#11): "+ Playlist" on any card adds it; the panel at the top lists the
+  playlist in order with today's status, with ↑ ↓ to reorder and ✕ to remove. It replaced the ★
+  pins; saved pins become the playlist on first load.
+- **Playlist runner** (#11): "Play my playlist" (or "Continue") opens the first game not yet done
+  in a tab named `dailies-player`, and shows a "now playing" bar at the bottom of Dailies:
+  **Done, next** marks the game played and sends the same tab to the next one; **Skip** moves on
+  without marking it (skipped games come round again after the rest); **Reopen** opens the current
+  game again (e.g. if its tab was closed); **Stop** ends the run. When every game is done, the bar
+  says so. The rule for "next" is `nextGame` in `src/lib/playlist.js`: after the game being left,
+  wrapping round, unplayed and unskipped first.
 - Light and dark themes follow the system setting.
 
 ## How it's built
@@ -31,9 +40,23 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
 - **Rendering:** `src/main.js` builds the page shell once and re-renders the card grid and progress
   bar on every change; one delegated click listener handles all card buttons. Cards are HTML
   strings from `src/components/gameCard.js`, with every value escaped (`src/lib/html.js`).
-- **State:** `src/lib/storage.js` keeps `{ favorites: [ids], played: { date: 'YYYY-MM-DD', ids } }`
+- **State:** `src/lib/storage.js` keeps `{ playlist: [ids], played: { date: 'YYYY-MM-DD', ids } }`
   in localStorage under `dailies:v1`. Storage and "today" can be passed in, so tests don't depend
   on the clock, the time zone or a browser.
+- **One reused tab, and its limits.** The runner calls `window.open(url, 'dailies-player')` from the
+  click itself (so pop-up blockers allow it); reusing the name sends the same tab to each game. It
+  keeps the opener link on purpose (no `noopener`), because a tab opened with `noopener` can't be
+  found by name again. Where the link breaks, the next game opens in a fresh tab instead:
+  - if the player tab was closed;
+  - after a game whose site sends `Cross-Origin-Opener-Policy` (LinkedIn's Queens sends
+    `same-origin-allow-popups`): Chromium and Firefox then open the next game in a new tab;
+    WebKit kept reusing the tab in testing;
+  - **if our own site sent COOP `same-origin`**, every game would open a new tab, so
+    `server/headers.mjs` sends `same-origin-allow-popups`; `tests/browsers/playlist.spec.js` fails
+    if that changes.
+  If the browser blocks the pop-up, the bar says so and offers an "Open <game>" link.
+  The runner's position (current game, skips) lives only in the page; reloading ends the run but
+  keeps today's progress, and "Continue" picks up at the next game not done.
 - **Styling:** `src/styles.css`; colours, radius, spacing and font are CSS variables at the top so
   a retheme starts there. No inline styles or scripts (the CSP rule in `CLAUDE.md`).
 

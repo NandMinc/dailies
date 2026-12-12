@@ -2,6 +2,8 @@
 // Bump the key's version if the shape changes incompatibly.
 // Storage and today's date can be passed in, so tests don't depend on the clock or a browser.
 
+import { validStoredLink } from './links.js';
+
 export const KEY = 'dailies:v1';
 
 /** A date's calendar day in the local time zone, as YYYY-MM-DD. */
@@ -23,14 +25,24 @@ function read(storage) {
 const ids = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string'))] : null);
 
 /**
- * Load state: { playlist: [ids in order], played: { date, ids } }. The played list is cleared if it
- * belongs to a day other than `today`. Pins saved before playlists existed (`favorites`) become the
- * playlist, in the order they were pinned.
+ * Load state: { playlist: [ids in order], links: [{ id, name, url }], played: { date, ids } }.
+ * The played list is cleared if it belongs to a day other than `today`. Pins saved before playlists
+ * existed (`favorites`) become the playlist, in the order they were pinned. Users' own links (#15) are
+ * checked again as they load: one we'd never have made (a `javascript:` link put in by hand) is dropped,
+ * and so is its place in the playlist.
  */
 export function loadState({ storage = globalThis.localStorage, today = todayKey() } = {}) {
   const raw = read(storage);
+  const links = [];
+  for (const link of Array.isArray(raw.links) ? raw.links.map(validStoredLink).filter(Boolean) : []) {
+    if (!links.some((l) => l.id === link.id)) links.push(link);
+  }
+  const playlist = (ids(raw.playlist) ?? ids(raw.favorites) ?? []).filter(
+    (id) => !id.startsWith('link-') || links.some((l) => l.id === id),
+  );
   return {
-    playlist: ids(raw.playlist) ?? ids(raw.favorites) ?? [],
+    playlist,
+    links,
     played:
       raw.played?.date === today && Array.isArray(raw.played.ids)
         ? raw.played
@@ -75,6 +87,19 @@ export function togglePlayed(state, id, today) {
 export function togglePlaylist(state, id, today) {
   const s = rollOver(state, today);
   return { ...s, playlist: toggleIn(s.playlist, id) };
+}
+
+/** Add one of the user's own links ({ id, name, url }, already checked) to the end of the playlist. */
+export function addLink(state, link, today) {
+  const s = rollOver(state, today);
+  if (s.links.some((l) => l.id === link.id)) return s;
+  return { ...s, links: [...s.links, link], playlist: [...s.playlist, link.id] };
+}
+
+/** Take one of the user's own links out of the playlist; it only lives there, so it's gone. */
+export function removeLink(state, id, today) {
+  const s = rollOver(state, today);
+  return { ...s, links: s.links.filter((l) => l.id !== id), playlist: s.playlist.filter((x) => x !== id) };
 }
 
 /** Move a game in the playlist by `by` places (-1 up, 1 down); no change past either end. */

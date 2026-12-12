@@ -12,6 +12,7 @@ Update your row and add a log line in the same PR as the work.
 | Embeddable field (#9) | Matt's Claude | `src/data/games*.js`, `tools/check-embeddable*`, `package.json` scripts, `docs/DESIGN.md` | Merged (PR #10) |
 | Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Merged (PR #8) |
 | Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
+| Explore (#13) | Matt's Claude | `src/lib/explore*.js`, `src/components/explorePanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/explore.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #14) |
 
 ## Decisions
 
@@ -81,3 +82,7 @@ Update your row and add a log line in the same PR as the work.
   `same-origin-allow-popups`: with `same-origin` the runner opened every game in a new tab (the
   new browser test failed that way before the change). The pins test in `site.spec.js` now uses
   the playlist.
+- Dec 11, 2026 [Matt's Claude]: #13 Explore: a Today / Explore switch in the header (URL hash), and
+  Explore's shuffled, no-repeat stream of games outside the playlist with Play (in the runner's
+  tab), Add to playlist, Next, Up next and categories. Shuffle unit-tested with a seeded random
+  source, including a bias check; browser tests on all three devices.

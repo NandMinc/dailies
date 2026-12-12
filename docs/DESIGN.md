@@ -12,6 +12,15 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
   are done. The list clears at local midnight: every change and redraw first rolls the state over
   to the current day (`rollOver` in `src/lib/storage.js`), a timer redraws the page just after
   midnight, and the page reloads its state whenever the tab becomes visible again.
+- **Two views**, switched in the header and kept in the URL hash so links and back/forward work:
+  **Today** (`#today` or no hash: the playlist and every game) and **Explore** (`#explore`).
+  More views (other playlists, a shared playlist) can follow the same pattern.
+- **Explore** (#13): one game at a time from a shuffle of every catalogue game not in your
+  playlist, with **Play** (in the same `dailies-player` tab the runner uses; counts as played),
+  **+ Add to playlist** and **Next game**, plus a short "Up next" list you can skip ahead in and
+  category chips. No repeats within a run; games added to the playlist mid-run drop out of what's
+  coming; at the end, "Shuffle again". The run lives in the page only, like the runner's. Rules in
+  `src/lib/explore.js` (`shuffle` takes the random source, so tests use a seeded one).
 - **Daily playlist** (#11): "+ Playlist" on any card adds it; the panel at the top lists the
   playlist in order with today's status, with ↑ ↓ to reorder and ✕ to remove. It replaced the ★
   pins; saved pins become the playlist on first load.

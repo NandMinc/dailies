@@ -10,7 +10,10 @@ import {
   todayKey,
   togglePlaylist,
   togglePlayed,
+  addLink,
+  removeLink,
 } from './lib/storage.js';
+import { catalogueMatch, cleanLabel, hostLabel, linkId, parseLink } from './lib/links.js';
 import { nextGame, playlistProgress } from './lib/playlist.js';
 import { explorePool, newRun, nextIndex, upNext } from './lib/explore.js';
 import { escapeHtml } from './lib/html.js';
@@ -23,6 +26,14 @@ import { explorePanel } from './components/explorePanel.js';
 const PLAYER_TAB = 'dailies-player';
 
 const GAME_BY_ID = new Map(GAMES.map((g) => [g.id, g]));
+
+/** A playlist entry by id: a catalogue game, or one of the user's own links (#15). */
+function itemById(id) {
+  const game = GAME_BY_ID.get(id);
+  if (game) return game;
+  const link = state.links.find((l) => l.id === id);
+  return link && { ...link, own: true, host: hostLabel(link.url) };
+}
 
 let state = loadState();
 const ui = { query: '', category: 'all' };
@@ -65,6 +76,22 @@ app.innerHTML = `
     <section class="view-explore" aria-label="Explore" hidden></section>
     <div class="view-today">
     <section class="playlist" aria-label="Your daily playlist"></section>
+    <details class="add-link">
+      <summary>+ Add your own link</summary>
+      <form class="link-form" novalidate>
+        <div class="link-fields">
+          <label class="field"><span>Link</span>
+            <input name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+              placeholder="e.g. wafflegame.net" /></label>
+          <label class="field"><span>Name <em>(optional)</em></span>
+            <input name="label" type="text" maxlength="40" autocomplete="off" placeholder="We'll use the page's title" /></label>
+        </div>
+        <button class="btn btn-play" type="submit">Check and add</button>
+        <p class="link-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="link-note">Your links are yours alone and open in a tab. Before adding one we check that
+        it really loads, so every button goes somewhere.</p>
+    </details>
     <h2 class="section-title">All games</h2>
     <div class="toolbar">
       <input class="search" type="search" placeholder="Search games…" aria-label="Search games" />
@@ -90,6 +117,8 @@ app.innerHTML = `
 
 const els = {
   playlist: app.querySelector('.playlist'),
+  linkForm: app.querySelector('.link-form'),
+  linkStatus: app.querySelector('.link-status'),
   today: app.querySelector('.view-today'),
   explore: app.querySelector('.view-explore'),
   viewLinks: app.querySelectorAll('.view-link'),
@@ -104,7 +133,7 @@ const els = {
 
 /** The playlist's games, in order, skipping any id no longer in the catalogue. */
 function playlistGames() {
-  return state.playlist.map((id) => GAME_BY_ID.get(id)).filter(Boolean);
+  return state.playlist.map(itemById).filter(Boolean);
 }
 
 function playlistIds() {
@@ -173,7 +202,7 @@ function render() {
   app.classList.toggle('has-runner', showRunner);
   if (showRunner) {
     const ids = playlistIds();
-    const current = runner.current && GAME_BY_ID.get(runner.current);
+    const current = runner.current && itemById(runner.current);
     els.runner.innerHTML = runnerBar({
       current,
       finished: runner.finished,
@@ -217,7 +246,7 @@ function apply(change, id, ...extra) {
  * a fresh tab instead.
  */
 function openInPlayer(id) {
-  const game = GAME_BY_ID.get(id);
+  const game = itemById(id);
   runner.current = id;
   runner.finished = false;
   const win = window.open(game.url, PLAYER_TAB);
@@ -328,6 +357,100 @@ function onExplore(action, id) {
   render();
 }
 
+// --- Users' own links (#15) ---
+
+let linkBusy = false;
+
+/** Show where adding a link got to. kind: busy | error | ok | warn | match. `html` is already escaped. */
+function linkStatus(kind, html) {
+  els.linkStatus.className = `link-status is-${kind}`;
+  els.linkStatus.innerHTML = html;
+}
+
+/**
+ * Ask our server whether a link really loads (/api/check-link, #16). Resolves with its verdict, or
+ * { verdict: 'unchecked' } where the server has no such endpoint (the dev server, or before #16 is
+ * deployed), or { verdict: 'error' } when the check itself couldn't be made.
+ */
+async function checkLinkRemotely(url) {
+  try {
+    const res = await fetch(`/api/check-link?url=${encodeURIComponent(url)}`, { headers: { accept: 'application/json' } });
+    const type = res.headers.get('content-type') ?? '';
+    if (res.status === 404 || !type.includes('application/json')) return { verdict: 'unchecked' };
+    if (res.status === 429) return { verdict: 'error', reason: 'Too many checks in a row. Wait a minute and try again.' };
+    const body = await res.json();
+    if (!res.ok) return { verdict: 'error', reason: body.reason ?? "Couldn't check that link right now. Try again." };
+    return body;
+  } catch {
+    return { verdict: 'error', reason: "Couldn't check that link right now. Check your connection and try again." };
+  }
+}
+
+async function onAddLink(e) {
+  e.preventDefault();
+  if (linkBusy) return;
+  const { url: urlInput, label: labelInput } = els.linkForm.elements;
+  // Read both now: the user may type the next link while this one is checked.
+  const typed = { url: urlInput.value, label: labelInput.value };
+  const parsed = parseLink(typed.url);
+  if (!parsed.ok) {
+    linkStatus('error', escapeHtml(parsed.error));
+    return urlInput.focus();
+  }
+
+  // One of our games? Then add that: it gets Explore, embedding and everything else ours do.
+  const match = catalogueMatch(parsed.url, GAMES);
+  if (match) {
+    const name = escapeHtml(match.name);
+    return state.playlist.includes(match.id)
+      ? linkStatus('match', `That's <strong>${name}</strong>, one of our games, and it's already in your playlist.`)
+      : linkStatus(
+          'match',
+          `That's <strong>${name}</strong>, one of our games.
+           <button class="btn" type="button" data-lf="add-game" data-id="${escapeHtml(match.id)}">Add ${name} instead</button>`,
+        );
+  }
+
+  const id = linkId(parsed.url);
+  if (state.links.some((l) => l.id === id)) return linkStatus('error', 'That link is already in your playlist.');
+
+  linkBusy = true;
+  els.linkForm.querySelector('[type="submit"]').disabled = true;
+  linkStatus('busy', 'Checking that the link works…');
+  const result = await checkLinkRemotely(parsed.url);
+  linkBusy = false;
+  els.linkForm.querySelector('[type="submit"]').disabled = false;
+
+  if (!['ok', 'unverified', 'unchecked'].includes(result.verdict)) {
+    linkStatus('error', `Not added: ${escapeHtml(result.reason ?? "that link doesn't work.")}`);
+    return urlInput.focus();
+  }
+  const name = cleanLabel(typed.label) || cleanLabel(result.title) || hostLabel(parsed.url);
+  apply(addLink, { id, name, url: parsed.url });
+  // Clear what was added, but not anything typed since.
+  if (urlInput.value === typed.url) urlInput.value = '';
+  if (labelInput.value === typed.label) labelInput.value = '';
+  render();
+  const added = `Added <strong>${escapeHtml(name)}</strong>.`;
+  if (result.verdict === 'ok') linkStatus('ok', `${added} It works.`);
+  else if (result.verdict === 'unverified') {
+    linkStatus('warn', `${added} The site is there, but it didn't let us test the page itself.`);
+  } else linkStatus('warn', `${added} It's a valid web address, but we couldn't test that it loads from here.`);
+  urlInput.focus();
+}
+
+els.linkForm.addEventListener('submit', onAddLink);
+els.linkForm.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-lf="add-game"]');
+  if (!btn) return;
+  const game = GAME_BY_ID.get(btn.dataset.id);
+  if (!state.playlist.includes(game.id)) apply(togglePlaylist, game.id);
+  els.linkForm.reset();
+  render();
+  linkStatus('ok', `Added <strong>${escapeHtml(game.name)}</strong> to your playlist.`);
+  els.linkForm.elements.url.focus();
+});
+
 // --- Events ---
 
 window.addEventListener('hashchange', () => {
@@ -387,7 +510,7 @@ els.playlist.addEventListener('click', (e) => {
   const { pl, id } = btn.dataset;
   if (pl === 'up') apply(moveInPlaylist, id, -1);
   else if (pl === 'down') apply(moveInPlaylist, id, 1);
-  else if (pl === 'remove') apply(togglePlaylist, id);
+  else if (pl === 'remove') apply(id.startsWith('link-') ? removeLink : togglePlaylist, id);
   render();
 });
 

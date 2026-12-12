@@ -102,7 +102,9 @@ agree that before building it.
   the catalogue.
 - **Users' own links.** A user can add any link of their own to their playlists. These are
   private to that user, are never added to the catalogue or Explore, and always open in a new tab:
-  **only catalogue games we added can ever be embedded** in the in-site player.
+  **only catalogue games we added can ever be embedded** in the in-site player. Built in #15 (kept in
+  the browser for now): a link is only added if it passes the checks in `src/lib/links.js` and our
+  server's `/api/check-link` (#16) says it loads, so no button goes nowhere.
 - **Stats.** We'll track stats of some kind, server-side. What exactly (done today, streaks,
   scores, time) is not decided yet.
 

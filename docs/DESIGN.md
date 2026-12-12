@@ -21,6 +21,24 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
   category chips. No repeats within a run; games added to the playlist mid-run drop out of what's
   coming; at the end, "Shuffle again". The run lives in the page only, like the runner's. Rules in
   `src/lib/explore.js` (`shuffle` takes the random source, so tests use a seeded one).
+- **Your own links** (#15): "+ Add your own link" under the playlist: paste a link, optionally name
+  it, "Check and add". Before it becomes a button:
+  1. In the browser (`parseLink` in `src/lib/links.js`): a web address at all (`example.com`
+     becomes `https://example.com/`), http(s) only (no `javascript:`, `data:`, `file:`), no
+     user:password, no ports, no number addresses or local-network names (`localhost`, `.local`,
+     `.lan`, ...), a real-looking top-level domain, no spaces.
+  2. If it's one of our catalogue games (same site, path under the game's), offer that game instead.
+  3. No duplicates.
+  4. Our server fetches it (`GET /api/check-link`, #16, `server/link-check.mjs`): `ok` (it loads; its
+     title names it if no name was typed) and `unverified` (the site exists but turned the check away)
+     are added; `broken` and `invalid` are not, and the reason is shown. Where the server has no
+     such endpoint (the dev server, or before #16 is deployed) the browser's checks decide and the
+     note says it wasn't tested; if the check fails (no connection, rate limit), nothing is added.
+  Links live in the daily playlist like games ("Your link · site"), play in the runner, and ✕
+  deletes them. Stored as `links: [{ id, name, url }]`; `id` is a hash of the URL. Every stored
+  link is re-checked on load, so storage edited by hand can't make a `javascript:` button. Links are
+  never in the catalogue, Explore or a frame. Limit: many sites answer any path with their main
+  page, so a typo in a path can't be caught, only a dead site or page.
 - **Daily playlist** (#11): "+ Playlist" on any card adds it; the panel at the top lists the
   playlist in order with today's status, with ↑ ↓ to reorder and ✕ to remove. It replaced the ★
   pins; saved pins become the playlist on first load.
@@ -49,7 +67,7 @@ What Dailies is and how it's built. `CLAUDE.md` has the short version; this is t
 - **Rendering:** `src/main.js` builds the page shell once and re-renders the card grid and progress
   bar on every change; one delegated click listener handles all card buttons. Cards are HTML
   strings from `src/components/gameCard.js`, with every value escaped (`src/lib/html.js`).
-- **State:** `src/lib/storage.js` keeps `{ playlist: [ids], played: { date: 'YYYY-MM-DD', ids } }`
+- **State:** `src/lib/storage.js` keeps `{ playlist: [ids], links: [{ id, name, url }], played: { date: 'YYYY-MM-DD', ids } }`
   in localStorage under `dailies:v1`. Storage and "today" can be passed in, so tests don't depend
   on the clock, the time zone or a browser.
 - **One reused tab, and its limits.** The runner calls `window.open(url, 'dailies-player')` from the

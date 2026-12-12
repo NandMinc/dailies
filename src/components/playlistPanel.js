@@ -2,7 +2,8 @@ import { escapeHtml } from '../lib/html.js';
 
 /**
  * The daily playlist: its games in order with today's status, controls to reorder or remove
- * them, and the button that starts the runner. `games` are catalogue entries, in playlist order.
+ * them, and the button that starts the runner. `games` are catalogue entries or the user's own links
+ * ({ own: true, host }), in playlist order.
  */
 export function playlistPanel(games, { playedIds, running }) {
   const done = games.filter((g) => playedIds.includes(g.id)).length;
@@ -26,7 +27,10 @@ export function playlistPanel(games, { playedIds, running }) {
       return `
         <li class="pl-item${isDone ? ' is-played' : ''}">
           <span class="pl-num">${i + 1}</span>
-          <span class="pl-name">${name}</span>
+          <span class="pl-label">
+            <span class="pl-name">${name}</span>
+            ${g.own ? `<span class="pl-own" title="${escapeHtml(g.url)}">Your link · ${escapeHtml(g.host)}</span>` : ''}
+          </span>
           <span class="pl-status">${isDone ? '✓ Done' : ''}</span>
           <span class="pl-actions">
             <button class="icon-btn" type="button" data-pl="up" data-id="${id}"

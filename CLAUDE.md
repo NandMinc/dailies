@@ -69,11 +69,13 @@ aren't in your playlist. Play one at random, keep going if you're still in the m
 friends), and add any you like to a playlist.
 
 **Stretch goal, later: play inside Dailies.** Instead of a new tab per game, the game opens in a
-frame inside the site, so a whole playlist plays in one place. Known limit: many sites forbid
-being framed. On Dec 11, 10 of our 21 games refused it (all NYT games, Bandle, Contexto, Queens,
-Tradle and Waffle send `X-Frame-Options` or `frame-ancestors`); the rest didn't, though some
-may still break inside a frame. So the in-site player has to fall back to a new tab per game, and
-each game should record whether it can be framed. Framing other sites also needs an explicit
+frame inside the site, so a whole playlist plays in one place. Known limit: most games can't be
+framed. On Dec 11 (#9), only 5 of our 21 played in a frame (Costcodle, Framed, Globle, Quordle,
+Squaredle). Ten forbid it in their headers (all NYT games, Bandle, Contexto, Queens, Tradle,
+Waffle), and six allow it but detect the frame and refuse or warn players off (LoLdle, Pokédle,
+Nerdle, Worldle, Travle, TimeGuessr; several call framing sites "stolen"). So the in-site player
+has to fall back to a new tab per game; each game's `embeddable` field in `src/data/games.js`
+says which it gets. Framing other sites also needs an explicit
 exception to the "nothing loaded from other sites" rule below (a `frame-src` list in the CSP):
 agree that before building it.
 
@@ -106,7 +108,7 @@ Decide before the step that needs them, and record the answer here.
 
 ## Stack and commands
 
-Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 18 or later.
+Vite + plain JavaScript (ES modules, no framework); Vitest for unit tests. Node 24 or later (as on Honed and in CI).
 
 - First-time setup: `npm install`
 - Dev server: `npm run dev` (hot reload)

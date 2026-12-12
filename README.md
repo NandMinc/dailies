@@ -7,7 +7,7 @@ where things stand.
 
 ## Run it
 
-Requires Node 18 or later.
+Requires Node 24 or later.
 
 ```sh
 npm install

@@ -8,10 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:embeds": "node tools/check-embeddable.mjs"
   },
   "devDependencies": {
-    "vite": "^6.0.0",
-    "vitest": "^3.2.7"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

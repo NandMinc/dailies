@@ -390,7 +390,9 @@ async function onAddLink(e) {
   e.preventDefault();
   if (linkBusy) return;
   const { url: urlInput, label: labelInput } = els.linkForm.elements;
-  const parsed = parseLink(urlInput.value);
+  // Read both now: the user may type the next link while this one is checked.
+  const typed = { url: urlInput.value, label: labelInput.value };
+  const parsed = parseLink(typed.url);
   if (!parsed.ok) {
     linkStatus('error', escapeHtml(parsed.error));
     return urlInput.focus();
@@ -423,9 +425,11 @@ async function onAddLink(e) {
     linkStatus('error', `Not added: ${escapeHtml(result.reason ?? "that link doesn't work.")}`);
     return urlInput.focus();
   }
-  const name = cleanLabel(labelInput.value) || cleanLabel(result.title) || hostLabel(parsed.url);
+  const name = cleanLabel(typed.label) || cleanLabel(result.title) || hostLabel(parsed.url);
   apply(addLink, { id, name, url: parsed.url });
-  els.linkForm.reset();
+  // Clear what was added, but not anything typed since.
+  if (urlInput.value === typed.url) urlInput.value = '';
+  if (labelInput.value === typed.label) labelInput.value = '';
   render();
   const added = `Added <strong>${escapeHtml(name)}</strong>.`;
   if (result.verdict === 'ok') linkStatus('ok', `${added} It works.`);

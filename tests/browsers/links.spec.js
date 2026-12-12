@@ -112,9 +112,29 @@ test('a link to one of our games offers that game instead', async ({ page }) => 
   await expect(status(page)).toContainText("it's already in your playlist");
 });
 
+test('typing the next link while one is checked keeps what was typed', async ({ page }) => {
+  let answer;
+  const held = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/check-link?**', async (route) => {
+    await held;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ verdict: 'ok', reason: 'It works.', title: 'First' }) });
+  });
+  await addLink(page, 'first.example.com');
+  await expect(status(page)).toHaveText('Checking that the link works…');
+  await page.getByRole('textbox', { name: 'Link' }).fill('second.example.com');
+  await page.getByRole('textbox', { name: /Name/ }).fill('Second');
+  answer();
+
+  await expect(status(page)).toContainText('Added First.');
+  await expect(page.locator('.pl-name')).toHaveText(['First']); // not the name typed for the next one
+  await expect(page.getByRole('textbox', { name: 'Link' })).toHaveValue('second.example.com');
+  await expect(page.getByRole('textbox', { name: /Name/ })).toHaveValue('Second');
+});
+
 test('the same link twice is refused, and ✕ removes a link for good', async ({ page }) => {
   await serverSays(page, { verdict: 'ok', reason: 'It works.', title: 'Thing' });
   await addLink(page, 'https://example.org/');
+  await expect(status(page)).toContainText('Added Thing.');
   await addLink(page, 'example.org');
   await expect(status(page)).toHaveText('That link is already in your playlist.');
 

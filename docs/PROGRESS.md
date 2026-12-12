@@ -61,6 +61,11 @@ Update your row and add a log line in the same PR as the work.
   'config'" (every file fails, no test runs; a worker started without its runner). Not seen in CI or
   in 7 full local runs since; cause unknown. If it happens, look at the full output first: once it was
   really a syntax error in a file I'd just edited.
+- `npx playwright test` on its own serves `dist/` as last built (`npm test` and `test:browsers` build
+  first). When proving a test fails without a change, run `npx vite build` after undoing it, or the
+  test passes against the old build and proves nothing.
+- Anything after an `await` in a UI handler may see a form the user has kept typing in: read inputs
+  before the await (the own-link form once named a link after the next one typed during its check).
 
 ## Log
 

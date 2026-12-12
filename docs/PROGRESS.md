@@ -10,6 +10,7 @@ Update your row and add a log line in the same PR as the work.
 | Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups in #5 |
 | Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | Merged (PR #6) |
 | Embeddable field (#9) | Matt's Claude | `src/data/games*.js`, `tools/check-embeddable*`, `package.json` scripts, `docs/DESIGN.md` | Merged (PR #10) |
+| Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 
 ## Decisions
 
@@ -39,6 +40,13 @@ Update your row and add a log line in the same PR as the work.
 - Git Bash on Windows also drops `TZ` values containing a slash (`TZ=America/Edmonton npm test`),
   so a time-zone test run there silently uses the machine's own zone. Set `$env:TZ` in PowerShell.
 
+- The playlist runner needs the opener link to its player tab. Our server must not send
+  `Cross-Origin-Opener-Policy: same-origin` (use `same-origin-allow-popups`), and games whose sites
+  send COOP (Queens) make the next game open in a new tab in Chromium and Firefox.
+- Safari/WebKit doesn't focus a button on mouse click, so focus tests there must use the keyboard.
+- `gh pr merge` straight after a push can fail with "not mergeable" while GitHub is still working
+  it out; check `gh pr view <n> --json mergeStateStatus` and retry.
+
 ## Log
 
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
@@ -55,3 +63,7 @@ Update your row and add a log line in the same PR as the work.
 - Dec 11, 2026 [Matt's Claude]: #9 `embeddable` on every game (5 of 21 true), from a header check
   (`npm run check:embeds`, logic unit-tested) plus loading each header-allowed game in an iframe in
   headless Chromium and making a first move.
+- Dec 11, 2026 [Matt's Claude]: #11 daily playlist (replaces the pins, which migrate into it) and
+  the playlist runner (one reused `dailies-player` tab; Done, next / Skip / Reopen / Stop). Rules
+  unit-tested; whole flow checked in Chromium, Firefox and WebKit with stubbed game sites, including
+  a COOP site, a closed player tab, a blocked pop-up and the pin migration.

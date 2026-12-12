@@ -3,18 +3,31 @@ import { CATEGORIES, GAMES } from './data/games.js';
 import {
   loadState,
   markPlayed,
+  moveInPlaylist,
   msUntilNextMidnight,
   rollOver,
   saveState,
   todayKey,
-  toggleFavorite,
+  togglePlaylist,
   togglePlayed,
 } from './lib/storage.js';
+import { nextGame, playlistProgress } from './lib/playlist.js';
 import { escapeHtml } from './lib/html.js';
 import { gameCard } from './components/gameCard.js';
+import { playlistPanel } from './components/playlistPanel.js';
+import { runnerBar } from './components/runnerBar.js';
+
+/** The named tab every game in a playlist run opens in, so the run reuses one tab. */
+const PLAYER_TAB = 'dailies-player';
+
+const GAME_BY_ID = new Map(GAMES.map((g) => [g.id, g]));
 
 let state = loadState();
 const ui = { query: '', category: 'all' };
+
+// The playlist runner, for this page visit only. `current` is the game in the player tab;
+// `skipped` holds games skipped this run, which come round again after the rest.
+const runner = { current: null, skipped: [], finished: false, blocked: false };
 
 // Only offer filters for categories that actually have games.
 const usedCategories = Object.keys(CATEGORIES).filter((key) =>
@@ -34,6 +47,8 @@ app.innerHTML = `
     </div>
   </header>
   <main class="container">
+    <section class="playlist" aria-label="Your daily playlist"></section>
+    <h2 class="section-title">All games</h2>
     <div class="toolbar">
       <input class="search" type="search" placeholder="Search games…" aria-label="Search games" />
       <div class="filters" role="group" aria-label="Filter by category">
@@ -50,11 +65,14 @@ app.innerHTML = `
     <p class="empty" hidden>No games match that search.</p>
   </main>
   <footer class="site-footer container">
-    <p>Progress resets at midnight and is saved in this browser only.</p>
+    <p>Progress resets at midnight. Your playlist and progress are saved in this browser only, for now.</p>
   </footer>
+  <aside class="runner" aria-label="Playlist runner" aria-live="polite" hidden></aside>
 `;
 
 const els = {
+  playlist: app.querySelector('.playlist'),
+  runner: app.querySelector('.runner'),
   grid: app.querySelector('.grid'),
   empty: app.querySelector('.empty'),
   search: app.querySelector('.search'),
@@ -62,6 +80,15 @@ const els = {
   progressText: app.querySelector('.progress-text'),
   progressBar: app.querySelector('.progress-bar span'),
 };
+
+/** The playlist's games, in order, skipping any id no longer in the catalogue. */
+function playlistGames() {
+  return state.playlist.map((id) => GAME_BY_ID.get(id)).filter(Boolean);
+}
+
+function playlistIds() {
+  return playlistGames().map((g) => g.id);
+}
 
 function matches(game) {
   if (ui.category !== 'all' && game.category !== ui.category) return false;
@@ -73,44 +100,144 @@ function matches(game) {
   return haystack.includes(q);
 }
 
+// Redrawing replaces buttons, so remember which one had focus and put focus back on its successor.
+const FOCUS_KEYS = ['action', 'pl', 'run', 'category'];
+function focusKey() {
+  const el = document.activeElement;
+  if (!el || !app.contains(el) || !el.dataset) return null;
+  const key = FOCUS_KEYS.find((k) => el.dataset[k]);
+  return key ? { key, value: el.dataset[key], id: el.dataset.id } : null;
+}
+function restoreFocus(f) {
+  if (!f || app.contains(document.activeElement)) return;
+  const attr = (k) => `data-${k}`;
+  let sel = `[${attr(f.key)}="${CSS.escape(f.value)}"]`;
+  if (f.id) sel += `[data-id="${CSS.escape(f.id)}"]`;
+  const el = app.querySelector(sel);
+  if (el && !el.disabled) el.focus();
+}
+
 function render() {
+  const focused = focusKey();
+
   // Never draw yesterday's progress, even if the day changed while the tab sat open.
   state = rollOver(state, todayKey());
-  const { favorites, played } = state;
+  const playedIds = state.played.ids;
+  const games = playlistGames();
 
-  // Pinned games first; otherwise keep the order from games.js.
-  const visible = GAMES.filter(matches).sort(
-    (a, b) => favorites.includes(b.id) - favorites.includes(a.id),
-  );
+  els.playlist.innerHTML = playlistPanel(games, { playedIds, running: Boolean(runner.current) });
 
-  els.grid.innerHTML = visible
+  els.grid.innerHTML = GAMES.filter(matches)
     .map((game) =>
       gameCard(game, {
         categoryLabel: CATEGORIES[game.category]?.label ?? game.category,
-        played: played.ids.includes(game.id),
-        favorite: favorites.includes(game.id),
+        played: playedIds.includes(game.id),
+        inPlaylist: state.playlist.includes(game.id),
       }),
     )
     .join('');
-  els.empty.hidden = visible.length > 0;
+  els.empty.hidden = els.grid.children.length > 0;
 
-  const done = GAMES.filter((g) => played.ids.includes(g.id)).length;
-  els.progressText.textContent = `${done} of ${GAMES.length} played today`;
-  els.progressBar.style.width = `${(done / GAMES.length) * 100}%`;
+  // The header counts the playlist once there is one; until then, every game.
+  const { done, total } = games.length
+    ? playlistProgress(playlistIds(), playedIds)
+    : { done: GAMES.filter((g) => playedIds.includes(g.id)).length, total: GAMES.length };
+  els.progressText.textContent = games.length
+    ? `${done} of ${total} in your playlist done today`
+    : `${done} of ${total} played today`;
+  els.progressBar.style.width = `${total ? (done / total) * 100 : 0}%`;
+
+  const showRunner = Boolean(runner.current) || runner.finished;
+  els.runner.hidden = !showRunner;
+  app.classList.toggle('has-runner', showRunner);
+  if (showRunner) {
+    const ids = playlistIds();
+    const current = runner.current && GAME_BY_ID.get(runner.current);
+    els.runner.innerHTML = runnerBar({
+      current,
+      finished: runner.finished,
+      blocked: runner.blocked,
+      position: current ? ids.indexOf(current.id) + 1 : 0,
+      total: ids.length,
+      left: ids.filter((id) => id !== runner.current && !playedIds.includes(id)).length,
+    });
+  }
 
   for (const btn of els.filters.querySelectorAll('.filter')) {
     const on = btn.dataset.category === ui.category;
     btn.classList.toggle('is-active', on);
     btn.setAttribute('aria-pressed', on);
   }
+
+  restoreFocus(focused);
 }
 
-/** Apply a change from storage.js (each takes state, id and today) and save it. */
-function apply(change, id) {
-  state = change(state, id, todayKey());
+/** Apply a change from storage.js (each takes state, id, [extra,] today) and save it. */
+function apply(change, id, ...extra) {
+  state = change(state, id, ...extra, todayKey());
   saveState(state);
+}
+
+// --- The playlist runner ---
+
+/**
+ * Open a game in the player tab. Must run inside the click handler, or pop-up blockers stop it.
+ * Reusing the tab name sends the same tab to each game. If that tab was closed, or a game's site
+ * cut the link to it (Cross-Origin-Opener-Policy, as LinkedIn's Queens does), the browser opens
+ * a fresh tab instead.
+ */
+function openInPlayer(id) {
+  const game = GAME_BY_ID.get(id);
+  runner.current = id;
+  runner.finished = false;
+  const win = window.open(game.url, PLAYER_TAB);
+  runner.blocked = !win;
+  win?.focus();
+}
+
+/** Move on from the current game: open the next one, or finish if the playlist is done. */
+function advance() {
+  const id = nextGame(playlistIds(), state.played.ids, { after: runner.current, skipped: runner.skipped });
+  if (id) {
+    openInPlayer(id);
+  } else {
+    runner.current = null;
+    runner.finished = true;
+    runner.blocked = false;
+  }
+}
+
+function stopRunner() {
+  Object.assign(runner, { current: null, skipped: [], finished: false, blocked: false });
+}
+
+function onRun(action) {
+  if (action === 'start') {
+    stopRunner();
+    advance();
+  } else if (action === 'done') {
+    apply(markPlayed, runner.current);
+    advance();
+  } else if (action === 'skip') {
+    if (!runner.skipped.includes(runner.current)) runner.skipped.push(runner.current);
+    const id = nextGame(playlistIds(), state.played.ids, { after: runner.current, skipped: runner.skipped });
+    if (id && id !== runner.current) openInPlayer(id); // otherwise it's the only game left: stay on it
+  } else if (action === 'reopen') {
+    openInPlayer(runner.current);
+  } else if (action === 'stop') {
+    stopRunner();
+  } else if (action === 'manual') {
+    // The "Open <game>" link shown when the pop-up was blocked: let it open, then clear the notice.
+    setTimeout(() => {
+      runner.blocked = false;
+      render();
+    });
+    return;
+  }
   render();
 }
+
+// --- Events ---
 
 els.search.addEventListener('input', (e) => {
   ui.query = e.target.value;
@@ -132,12 +259,32 @@ els.grid.addEventListener('click', (e) => {
   if (action === 'play') {
     // Let the link open normally, then record that it was played. Deferred so the
     // re-render doesn't replace the link while the browser is still following it.
-    setTimeout(() => apply(markPlayed, id));
-  } else if (action === 'played') {
-    apply(togglePlayed, id);
-  } else if (action === 'favorite') {
-    apply(toggleFavorite, id);
+    setTimeout(() => {
+      apply(markPlayed, id);
+      render();
+    });
+    return;
   }
+  if (action === 'played') apply(togglePlayed, id);
+  else if (action === 'playlist') apply(togglePlaylist, id);
+  render();
+});
+
+els.playlist.addEventListener('click', (e) => {
+  const run = e.target.closest('[data-run]');
+  if (run) return onRun(run.dataset.run);
+  const btn = e.target.closest('[data-pl]');
+  if (!btn) return;
+  const { pl, id } = btn.dataset;
+  if (pl === 'up') apply(moveInPlaylist, id, -1);
+  else if (pl === 'down') apply(moveInPlaylist, id, 1);
+  else if (pl === 'remove') apply(togglePlaylist, id);
+  render();
+});
+
+els.runner.addEventListener('click', (e) => {
+  const run = e.target.closest('[data-run]');
+  if (run) onRun(run.dataset.run);
 });
 
 // Pick up a new day (or changes from another tab) when the user comes back.

@@ -20,11 +20,17 @@ function read(storage) {
   }
 }
 
-/** Load state, clearing the played list if it belongs to a day other than `today`. */
+const ids = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string'))] : null);
+
+/**
+ * Load state: { playlist: [ids in order], played: { date, ids } }. The played list is cleared if it
+ * belongs to a day other than `today`. Pins saved before playlists existed (`favorites`) become the
+ * playlist, in the order they were pinned.
+ */
 export function loadState({ storage = globalThis.localStorage, today = todayKey() } = {}) {
   const raw = read(storage);
   return {
-    favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
+    playlist: ids(raw.playlist) ?? ids(raw.favorites) ?? [],
     played:
       raw.played?.date === today && Array.isArray(raw.played.ids)
         ? raw.played
@@ -65,10 +71,22 @@ export function togglePlayed(state, id, today) {
   return { ...s, played: { ...s.played, ids: toggleIn(s.played.ids, id) } };
 }
 
-/** Pin or unpin a game. Pins don't depend on the day, but the saved state is brought up to date. */
-export function toggleFavorite(state, id, today) {
+/** Add a game to the end of the daily playlist, or take it out. (Rolls over too, so what's saved is current.) */
+export function togglePlaylist(state, id, today) {
   const s = rollOver(state, today);
-  return { ...s, favorites: toggleIn(s.favorites, id) };
+  return { ...s, playlist: toggleIn(s.playlist, id) };
+}
+
+/** Move a game in the playlist by `by` places (-1 up, 1 down); no change past either end. */
+export function moveInPlaylist(state, id, by, today) {
+  const s = rollOver(state, today);
+  const from = s.playlist.indexOf(id);
+  const to = from + by;
+  if (from === -1 || to < 0 || to >= s.playlist.length) return s;
+  const playlist = [...s.playlist];
+  playlist.splice(from, 1);
+  playlist.splice(to, 0, id);
+  return { ...s, playlist };
 }
 
 /** Milliseconds from `now` until the next local midnight (DST-safe: built from calendar fields). */

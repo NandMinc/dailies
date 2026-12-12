@@ -3,11 +3,12 @@ import {
   KEY,
   loadState,
   markPlayed,
+  moveInPlaylist,
   msUntilNextMidnight,
   rollOver,
   saveState,
   todayKey,
-  toggleFavorite,
+  togglePlaylist,
   toggleIn,
   togglePlayed,
 } from './storage.js';
@@ -34,32 +35,56 @@ describe('todayKey', () => {
 describe('loadState', () => {
   it('starts empty when nothing is stored', () => {
     expect(loadState({ storage: memoryStorage(), today: '2026-12-11' })).toEqual({
-      favorites: [],
+      playlist: [],
       played: { date: '2026-12-11', ids: [] },
     });
   });
 
   it("keeps today's played games", () => {
     const storage = memoryStorage();
-    saveState({ favorites: ['waffle'], played: { date: '2026-12-11', ids: ['wordle'] } }, { storage });
+    saveState({ playlist: ['waffle'], played: { date: '2026-12-11', ids: ['wordle'] } }, { storage });
     const state = loadState({ storage, today: '2026-12-11' });
     expect(state.played.ids).toEqual(['wordle']);
-    expect(state.favorites).toEqual(['waffle']);
+    expect(state.playlist).toEqual(['waffle']);
   });
 
-  it('clears played games from an earlier day but keeps pins', () => {
+  it('clears played games from an earlier day but keeps the playlist', () => {
     const storage = memoryStorage();
-    saveState({ favorites: ['waffle'], played: { date: '2026-12-10', ids: ['wordle'] } }, { storage });
+    saveState({ playlist: ['waffle'], played: { date: '2026-12-10', ids: ['wordle'] } }, { storage });
     const state = loadState({ storage, today: '2026-12-11' });
     expect(state.played).toEqual({ date: '2026-12-11', ids: [] });
-    expect(state.favorites).toEqual(['waffle']);
+    expect(state.playlist).toEqual(['waffle']);
   });
 
   it('survives corrupt or wrongly shaped storage', () => {
-    for (const bad of ['{not json', '"a string"', '{"favorites":"x","played":{"date":"2026-12-11","ids":3}}']) {
+    for (const bad of [
+      '{not json',
+      '"a string"',
+      '{"favorites":"x","played":{"date":"2026-12-11","ids":3}}',
+      '{"playlist":{"0":"wordle"},"favorites":[1,null]}',
+    ]) {
       const state = loadState({ storage: memoryStorage({ [KEY]: bad }), today: '2026-12-11' });
-      expect(state).toEqual({ favorites: [], played: { date: '2026-12-11', ids: [] } });
+      expect(state).toEqual({ playlist: [], played: { date: '2026-12-11', ids: [] } });
     }
+  });
+
+  it('turns pins saved before playlists existed into the playlist, in pin order', () => {
+    const storage = memoryStorage({ [KEY]: '{"favorites":["globle","wordle"],"played":{"date":"2026-12-11","ids":[]}}' });
+    expect(loadState({ storage, today: '2026-12-11' }).playlist).toEqual(['globle', 'wordle']);
+  });
+
+  it('prefers a saved playlist over old pins, and drops duplicates and non-ids', () => {
+    const raw = { playlist: ['framed', 'framed', 7, 'quordle'], favorites: ['globle'] };
+    expect(loadState({ storage: memoryStorage({ [KEY]: JSON.stringify(raw) }), today: '2026-12-11' }).playlist).toEqual([
+      'framed',
+      'quordle',
+    ]);
+  });
+
+  it('saves the playlist and no longer writes pins', () => {
+    const storage = memoryStorage({ [KEY]: '{"favorites":["globle"]}' });
+    saveState(loadState({ storage, today: '2026-12-11' }), { storage });
+    expect(JSON.parse(storage.data[KEY])).toEqual({ playlist: ['globle'], played: { date: '2026-12-11', ids: [] } });
   });
 
   it('keeps working when storage throws', () => {
@@ -72,7 +97,7 @@ describe('loadState', () => {
       },
     };
     expect(loadState({ storage: broken, today: '2026-12-11' }).played.ids).toEqual([]);
-    expect(() => saveState({ favorites: [], played: { date: '2026-12-11', ids: [] } }, { storage: broken })).not.toThrow();
+    expect(() => saveState({ playlist: [], played: { date: '2026-12-11', ids: [] } }, { storage: broken })).not.toThrow();
   });
 });
 
@@ -84,17 +109,17 @@ describe('toggleIn', () => {
 });
 
 // A tab left open overnight: the state in memory is still yesterday's.
-const yesterday = { favorites: ['waffle'], played: { date: '2026-12-10', ids: ['wordle', 'strands'] } };
+const yesterday = { playlist: ['waffle'], played: { date: '2026-12-10', ids: ['wordle', 'strands'] } };
 const TODAY = '2026-12-11';
 
 describe('rollOver', () => {
   it("leaves today's state alone", () => {
-    const today = { favorites: [], played: { date: TODAY, ids: ['wordle'] } };
+    const today = { playlist: [], played: { date: TODAY, ids: ['wordle'] } };
     expect(rollOver(today, TODAY)).toBe(today);
   });
 
-  it("starts an empty played list on a new day and keeps pins", () => {
-    expect(rollOver(yesterday, TODAY)).toEqual({ favorites: ['waffle'], played: { date: TODAY, ids: [] } });
+  it("starts an empty played list on a new day and keeps the playlist", () => {
+    expect(rollOver(yesterday, TODAY)).toEqual({ playlist: ['waffle'], played: { date: TODAY, ids: [] } });
   });
 });
 
@@ -111,9 +136,9 @@ describe('changes after midnight in a tab opened yesterday', () => {
     expect(togglePlayed(yesterday, 'wordle', TODAY).played).toEqual({ date: TODAY, ids: ['wordle'] });
   });
 
-  it("toggleFavorite saves today's date, not yesterday's progress", () => {
-    expect(toggleFavorite(yesterday, 'globle', TODAY)).toEqual({
-      favorites: ['waffle', 'globle'],
+  it("togglePlaylist saves today's date, not yesterday's progress", () => {
+    expect(togglePlaylist(yesterday, 'globle', TODAY)).toEqual({
+      playlist: ['waffle', 'globle'],
       played: { date: TODAY, ids: [] },
     });
   });
@@ -126,7 +151,7 @@ describe('changes after midnight in a tab opened yesterday', () => {
 });
 
 describe('changes on the same day', () => {
-  const today = { favorites: [], played: { date: TODAY, ids: ['wordle'] } };
+  const today = { playlist: [], played: { date: TODAY, ids: ['wordle'] } };
 
   it('markPlayed does not add a game twice', () => {
     expect(markPlayed(today, 'wordle', TODAY)).toBe(today);
@@ -134,6 +159,31 @@ describe('changes on the same day', () => {
 
   it('togglePlayed unmarks a game played today', () => {
     expect(togglePlayed(today, 'wordle', TODAY).played.ids).toEqual([]);
+  });
+});
+
+describe('togglePlaylist and moveInPlaylist', () => {
+  const s0 = { playlist: ['wordle', 'connections', 'strands'], played: { date: TODAY, ids: [] } };
+
+  it('adds a game to the end, and takes it out again', () => {
+    expect(togglePlaylist(s0, 'globle', TODAY).playlist).toEqual(['wordle', 'connections', 'strands', 'globle']);
+    expect(togglePlaylist(s0, 'connections', TODAY).playlist).toEqual(['wordle', 'strands']);
+  });
+
+  it('moves a game up or down one place', () => {
+    expect(moveInPlaylist(s0, 'strands', -1, TODAY).playlist).toEqual(['wordle', 'strands', 'connections']);
+    expect(moveInPlaylist(s0, 'wordle', 1, TODAY).playlist).toEqual(['connections', 'wordle', 'strands']);
+  });
+
+  it("doesn't move past either end, or move a game that isn't in the playlist", () => {
+    expect(moveInPlaylist(s0, 'wordle', -1, TODAY)).toBe(s0);
+    expect(moveInPlaylist(s0, 'strands', 1, TODAY)).toBe(s0);
+    expect(moveInPlaylist(s0, 'globle', 1, TODAY)).toBe(s0);
+  });
+
+  it("rolls over to today, like every other change", () => {
+    const old = { ...s0, played: { date: '2026-12-10', ids: ['wordle'] } };
+    expect(moveInPlaylist(old, 'strands', -1, TODAY).played).toEqual({ date: TODAY, ids: [] });
   });
 });
 

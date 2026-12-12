@@ -23,10 +23,12 @@ npm test          # run the tests (before every PR)
 index.html                  page shell
 src/main.js                 renders the page and handles search, filters and clicks
 src/data/games.js           the list of games and categories  ← most edits happen here
-src/components/gameCard.js  markup for one game card
-src/lib/storage.js          played-today and pinned games, saved in localStorage
+src/components/             markup: game card, playlist panel, runner bar
+src/lib/storage.js          the playlist and played-today, saved in localStorage
+src/lib/playlist.js         the playlist runner's "what's next" rule
 src/lib/html.js             HTML escaping helper
-src/**/*.test.js            Vitest unit tests, next to the code they test
+src/**/*.test.js            Vitest unit tests, next to the code they test (tools/ too)
+tools/                      claim-task.mjs, check-embeddable.mjs
 src/styles.css              styles; theme colours are CSS variables at the top
 public/                     static files served as-is (favicon)
 ```
@@ -43,13 +45,17 @@ Add an entry to `GAMES` in [src/data/games.js](src/data/games.js):
   category: 'word',         // a key from CATEGORIES
   description: 'One short line.',
   tags: ['optional', 'search', 'terms'],
+  embeddable: false,        // true only after checking it plays in a frame: see docs/DESIGN.md
 }
 ```
 
 A new category goes in `CATEGORIES` in the same file. Its filter button appears once at least one game uses it.
 
-## How progress works
+## How it works
 
-- Opening a game with **Play**, or pressing **Mark done**, marks it played for today.
-- The played list clears at local midnight. Pinned (★) games stay at the top until unpinned.
+- **+ Playlist** on a card adds it to your daily playlist; reorder or remove it in the panel at the top.
+- **Play my playlist** opens your first game in a player tab and shows a "now playing" bar in Dailies.
+  **Done, next** marks it done and sends the same tab to the next game.
+- Opening a game with **Play**, or pressing **Mark done**, also marks it played for today.
+- The played list clears at local midnight.
 - Everything is stored in the browser's localStorage under `dailies:v1`. There's no account or server.

@@ -13,6 +13,7 @@ Update your row and add a log line in the same PR as the work.
 | Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Merged (PR #8) |
 | Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 | Explore (#13) | Matt's Claude | `src/lib/explore*.js`, `src/components/explorePanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/explore.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #14) |
+| Link check API (#16) | Matt's Claude | `server/link-check.mjs`, the `/api/check-link` route in `server/server.mjs`, `tests/link-check.test.mjs` | PR #17, waiting for Nathan's review |
 
 ## Decisions
 
@@ -54,6 +55,11 @@ Update your row and add a log line in the same PR as the work.
 - `gh pr merge` straight after a push can fail with "not mergeable" while GitHub is still working
   it out; check `gh pr view <n> --json mergeStateStatus` and retry.
 
+- A link checker on our server is an SSRF risk on Nathan's home network: `server/link-check.mjs`
+  checks every resolved address at connect time and on every redirect; keep it that way.
+- Many game sites answer 200 with their main page for any path (e.g. `globle-game.com/anything`),
+  so the link check can't catch a typo in a path, only a dead site or page.
+
 ## Log
 
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
@@ -86,3 +92,6 @@ Update your row and add a log line in the same PR as the work.
   Explore's shuffled, no-repeat stream of games outside the playlist with Play (in the runner's
   tab), Add to playlist, Next, Up next and categories. Shuffle unit-tested with a seeded random
   source, including a bias check; browser tests on all three devices.
+- Dec 11, 2026 [Matt's Claude]: #16 `/api/check-link` (PR #17, for Nathan's review): the server fetches a
+  pasted link and says ok / unverified / broken / invalid, with the page title; SSRF guards, rate limit,
+  10-minute cache. 21 tests, none touching the internet.

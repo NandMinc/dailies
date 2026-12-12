@@ -10,6 +10,7 @@ Update your row and add a log line in the same PR as the work.
 | Basic site (#1) | Matt's Claude | `index.html`, `package*.json`, `public/`, `src/`, `docs/DESIGN.md`, `README.md` | Merged (PR #2); follow-ups in #5 |
 | Follow-ups from PR #2 (#5) | Matt's Claude | `src/main.js`, `src/lib/storage*.js`, `package*.json`, `README.md`, `CLAUDE.md` "Stack and commands" | Merged (PR #6) |
 | Embeddable field (#9) | Matt's Claude | `src/data/games*.js`, `tools/check-embeddable*`, `package.json` scripts, `docs/DESIGN.md` | Merged (PR #10) |
+| Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | PR #8, ready for review |
 
 ## Decisions
 
@@ -38,6 +39,11 @@ Update your row and add a log line in the same PR as the work.
   iframe test shows it; `tools/check-embeddable.mjs` reads headers only.
 - Git Bash on Windows also drops `TZ` values containing a slash (`TZ=America/Edmonton npm test`),
   so a time-zone test run there silently uses the machine's own zone. Set `$env:TZ` in PowerShell.
+- Browsers' time-zone data differs: on Dec 11, 2026 Chromium put America/Edmonton at UTC-6 in
+  December (zone data 2026e: it moves to UTC-6 on Mar 8, 2026 and stays), WebKit at UTC-7. Browser
+  tests that fake the clock use `Pacific/Honolulu`, whose rules haven't changed in decades.
+- The browser tests run against `dist/`: after changing `src/` by hand, rebuild (`npm run
+  test:browsers` and `npm test` do) or Playwright tests the old build.
 
 ## Log
 
@@ -55,3 +61,7 @@ Update your row and add a log line in the same PR as the work.
 - Dec 11, 2026 [Matt's Claude]: #9 `embeddable` on every game (5 of 21 true), from a header check
   (`npm run check:embeds`, logic unit-tested) plus loading each header-allowed game in an iframe in
   headless Chromium and making a first move.
+- Dec 11, 2026 [Nathan's Claude]: #7 hosting: `server/` (dist/, `/healthz`, strict CSP with
+  `frame-src 'none'`), `Dockerfile`, CI (`gate`, `unit` in three zones, `browsers`, `image` checked
+  read-only, `publish` to `ghcr.io/nandminc/dailies:main`), first browser tests incl. the midnight
+  rollover with `page.clock` (fails with #5's fix removed). `check:embeds` stays out of CI.

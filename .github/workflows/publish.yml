@@ -1,0 +1,173 @@
+# Tests every pull request and every push to main. On main it also builds and publishes the image
+# ghcr.io/nandminc/dailies:main, which the home server deploys (Update from GitHub, or auto-update).
+#
+# Laid out like Honed's: the tests run side by side (unit, in three time zones, and the browser
+# tests); the image is built and checked alongside them and pushed under the commit only; the
+# publish job moves :main once the tests passed. A push to main that merges a PR whose files are
+# exactly the merged result, and whose run passed, skips the tests (the gate job): they already ran.
+#
+# Never in CI: `npm run check:embeds` (it fetches every game's site, so it would be slow, flaky, and
+# fail whenever a site changes its headers; it's a tool to run by hand when adding games).
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  packages: write
+  actions: read # the gate looks up the PR's run
+
+concurrency: # a newer push cancels an older run of the same branch still going
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tested: ${{ steps.check.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2 # the merge commit and both its parents
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && pr=$(git rev-parse -q --verify 'HEAD^2') \
+             && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD^2^{tree}')" ]; then
+            passed=$(gh run list -R "$GITHUB_REPOSITORY" --workflow publish.yml --commit "$pr" --event pull_request \
+                     --status success --json databaseId --jq length)
+            if [ "${passed:-0}" -gt 0 ]; then tested=true; fi
+            echo "Merged PR head $pr has the same files; passing PR runs: ${passed:-0}"
+          fi
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "Already tested: $tested"
+
+  # Unit tests (vitest: src/, tools/ and the server), once per time zone. The tests pass dates and
+  # zones in, so they must pass in every zone: UTC (the runner's own), America/Edmonton (asked for in
+  # PR #6) and America/Toronto, which has both 2026 clock changes (Mar 8 and Nov 1). Edmonton alone
+  # isn't enough for that: in zone data 2026e it moves to UTC-6 on Mar 8, 2026 and stays there (no
+  # Nov 1 change), while older data (WebKit's on Windows, Dec 11) still has it fall back.
+  unit:
+    needs: gate
+    if: needs.gate.outputs.tested != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, America/Edmonton, America/Toronto]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node -e "console.log(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date().toString())"
+      - run: npm run test:unit
+
+  # The browser tests (desktop, Android, iPhone)
+  browsers:
+    needs: gate
+    if: needs.gate.outputs.tested != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # a hang fails here instead of running for hours
+    # Playwright's own image: Chromium (desktop, Android) and WebKit (iPhone) and every system library
+    # they need are already inside, so nothing is downloaded from Ubuntu's package mirrors (installing
+    # them hung twice on Honed). Its version must equal @playwright/test's in package.json: when you
+    # upgrade Playwright, change the tag here and in the check below.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check the image matches the installed Playwright
+        run: test "$(node -p "require('@playwright/test/package.json').version")" = "1.65.1"
+      - run: npm run test:browsers
+
+  # The image. Built and started locked down the way the home server runs it (read-only, no
+  # capabilities, unprivileged) and checked; on main pushed under the commit, and :main moved in
+  # publish once the tests passed.
+  image:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Image names must be lowercase: NandMinc/dailies -> ghcr.io/nandminc/dailies
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: dailies:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Starts read-only as an unprivileged user, answers its health check and serves the site
+        run: |
+          docker run -d --name site --read-only --cap-drop ALL --security-opt no-new-privileges -p 3000:3000 dailies:test
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          test "$(curl -s http://127.0.0.1:3000/healthz)" = '{"ok":true}'
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<title>Dailies</title>'
+          curl -sI http://127.0.0.1:3000/ | grep -qi "^content-security-policy: default-src 'self'"
+          test "$(docker exec site id -un)" = node
+          docker logs site
+          docker rm -f site
+      - name: Push under the commit
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+
+  # Moves :main to this commit's image once the tests passed (or were rightly skipped by the gate)
+  # and the image was built and checked. A broken push never becomes :main.
+  publish:
+    needs: [gate, unit, browsers, image]
+    if: >-
+      always() && github.event_name != 'pull_request' && needs.image.result == 'success' &&
+      (needs.gate.outputs.tested == 'true' || (needs.unit.result == 'success' && needs.browsers.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move :main to this commit's image
+        run: docker buildx imagetools create -t "${{ needs.image.outputs.image }}:main" "${{ needs.image.outputs.image }}:${{ github.sha }}"

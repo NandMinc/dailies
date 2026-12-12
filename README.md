@@ -24,9 +24,10 @@ npm run serve     # serve it with the real server and headers on http://127.0.0.
 index.html                  page shell
 src/main.js                 renders the page and handles search, filters and clicks
 src/data/games.js           the list of games and categories  ← most edits happen here
-src/components/             markup: game card, playlist panel, runner bar
+src/components/             markup: game card, playlist panel, runner bar, Explore
 src/lib/storage.js          the playlist and played-today, saved in localStorage
 src/lib/playlist.js         the playlist runner's "what's next" rule
+src/lib/explore.js          Explore's shuffle and "what's next"
 src/lib/html.js             HTML escaping helper
 src/**/*.test.js            Vitest unit tests, next to the code they test
 tools/                      claim-task.mjs, check-embeddable.mjs (+ its test), run-tests.mjs
@@ -62,6 +63,8 @@ A new category goes in `CATEGORIES` in the same file. Its filter button appears 
 - **+ Playlist** on a card adds it to your daily playlist; reorder or remove it in the panel at the top.
 - **Play my playlist** opens your first game in a player tab and shows a "now playing" bar in Dailies.
   **Done, next** marks it done and sends the same tab to the next game.
+- **Explore** (in the header) shows games outside your playlist one at a time, in a random order:
+  play one, add it to your playlist, or go on to the next.
 - Opening a game with **Play**, or pressing **Mark done**, also marks it played for today.
 - The played list clears at local midnight.
 - Everything is stored in the browser's localStorage under `dailies:v1`. There's no account or server.

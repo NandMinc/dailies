@@ -12,10 +12,12 @@ import {
   togglePlayed,
 } from './lib/storage.js';
 import { nextGame, playlistProgress } from './lib/playlist.js';
+import { explorePool, newRun, nextIndex, upNext } from './lib/explore.js';
 import { escapeHtml } from './lib/html.js';
 import { gameCard } from './components/gameCard.js';
 import { playlistPanel } from './components/playlistPanel.js';
 import { runnerBar } from './components/runnerBar.js';
+import { explorePanel } from './components/explorePanel.js';
 
 /** The named tab every game in a playlist run opens in, so the run reuses one tab. */
 const PLAYER_TAB = 'dailies-player';
@@ -29,6 +31,15 @@ const ui = { query: '', category: 'all' };
 // `skipped` holds games skipped this run, which come round again after the rest.
 const runner = { current: null, skipped: [], finished: false, blocked: false };
 
+// Explore, for this page visit only: a shuffled `order` of games outside the playlist and the
+// position in it. Started the first time Explore is shown, and again on "Shuffle again" or a new
+// category. (Rules in src/lib/explore.js.)
+const explore = { category: 'all', order: [], pos: -1, started: false, blocked: false };
+
+/** Which view the URL asks for: #explore, or Today for anything else. */
+const viewFromHash = () => (location.hash === '#explore' ? 'explore' : 'today');
+ui.view = viewFromHash();
+
 // Only offer filters for categories that actually have games.
 const usedCategories = Object.keys(CATEGORIES).filter((key) =>
   GAMES.some((g) => g.category === key),
@@ -40,6 +51,10 @@ app.innerHTML = `
     <div class="container header-inner">
       <h1 class="logo">Dailies</h1>
       <p class="tagline">All your daily puzzles in one place.</p>
+      <nav class="views" aria-label="Views">
+        <a class="view-link" href="#today" data-view="today">Today</a>
+        <a class="view-link" href="#explore" data-view="explore">Explore</a>
+      </nav>
       <div class="progress" aria-live="polite">
         <div class="progress-text"></div>
         <div class="progress-bar"><span></span></div>
@@ -47,6 +62,8 @@ app.innerHTML = `
     </div>
   </header>
   <main class="container">
+    <section class="view-explore" aria-label="Explore" hidden></section>
+    <div class="view-today">
     <section class="playlist" aria-label="Your daily playlist"></section>
     <h2 class="section-title">All games</h2>
     <div class="toolbar">
@@ -63,6 +80,7 @@ app.innerHTML = `
     </div>
     <section class="grid" aria-label="Games"></section>
     <p class="empty" hidden>No games match that search.</p>
+    </div>
   </main>
   <footer class="site-footer container">
     <p>Progress resets at midnight. Your playlist and progress are saved in this browser only, for now.</p>
@@ -72,6 +90,9 @@ app.innerHTML = `
 
 const els = {
   playlist: app.querySelector('.playlist'),
+  today: app.querySelector('.view-today'),
+  explore: app.querySelector('.view-explore'),
+  viewLinks: app.querySelectorAll('.view-link'),
   runner: app.querySelector('.runner'),
   grid: app.querySelector('.grid'),
   empty: app.querySelector('.empty'),
@@ -101,7 +122,7 @@ function matches(game) {
 }
 
 // Redrawing replaces buttons, so remember which one had focus and put focus back on its successor.
-const FOCUS_KEYS = ['action', 'pl', 'run', 'category'];
+const FOCUS_KEYS = ['action', 'pl', 'run', 'category', 'ex', 'exploreCategory'];
 function focusKey() {
   const el = document.activeElement;
   if (!el || !app.contains(el) || !el.dataset) return null;
@@ -110,7 +131,7 @@ function focusKey() {
 }
 function restoreFocus(f) {
   if (!f || app.contains(document.activeElement)) return;
-  const attr = (k) => `data-${k}`;
+  const attr = (k) => `data-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}`;
   let sel = `[${attr(f.key)}="${CSS.escape(f.value)}"]`;
   if (f.id) sel += `[data-id="${CSS.escape(f.id)}"]`;
   const el = app.querySelector(sel);
@@ -162,6 +183,15 @@ function render() {
       left: ids.filter((id) => id !== runner.current && !playedIds.includes(id)).length,
     });
   }
+
+  // Views: Today (the playlist and every game) or Explore.
+  els.today.hidden = ui.view !== 'today';
+  els.explore.hidden = ui.view !== 'explore';
+  for (const link of els.viewLinks) {
+    if (link.dataset.view === ui.view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (ui.view === 'explore') els.explore.innerHTML = explorePanel(exploreView());
 
   for (const btn of els.filters.querySelectorAll('.filter')) {
     const on = btn.dataset.category === ui.category;
@@ -237,7 +267,86 @@ function onRun(action) {
   render();
 }
 
+// --- Explore ---
+
+const notInPlaylist = (id) => !state.playlist.includes(id);
+
+function startExplore() {
+  Object.assign(explore, newRun(explorePool(GAMES, state.playlist, explore.category)), {
+    started: true,
+    blocked: false,
+  });
+}
+
+/** What the Explore panel shows now (see src/components/explorePanel.js). */
+function exploreView() {
+  if (!explore.started) startExplore();
+  const categories = usedCategories.map((key) => ({ key, label: CATEGORIES[key].label }));
+  const base = { categories, category: explore.category, total: explore.order.length };
+  if (explore.order.length === 0) return { ...base, status: 'empty' };
+  if (explore.pos === -1) return { ...base, status: 'finished' };
+
+  const game = GAME_BY_ID.get(explore.order[explore.pos]);
+  return {
+    ...base,
+    status: 'showing',
+    game,
+    categoryLabel: CATEGORIES[game.category]?.label ?? game.category,
+    played: state.played.ids.includes(game.id),
+    inPlaylist: state.playlist.includes(game.id),
+    position: explore.pos + 1,
+    upNext: upNext(explore.order, explore.pos, notInPlaylist).map((id) => GAME_BY_ID.get(id)),
+    blocked: explore.blocked,
+  };
+}
+
+function onExplore(action, id) {
+  const current = explore.order[explore.pos];
+  if (action === 'play') {
+    // In the same player tab the runner uses; from the click itself, so pop-up blockers allow it.
+    const win = window.open(GAME_BY_ID.get(current).url, PLAYER_TAB);
+    explore.blocked = !win;
+    win?.focus();
+    apply(markPlayed, current);
+  } else if (action === 'playlist') {
+    apply(togglePlaylist, current);
+  } else if (action === 'next') {
+    explore.pos = nextIndex(explore.order, explore.pos, notInPlaylist);
+    explore.blocked = false;
+  } else if (action === 'jump') {
+    explore.pos = explore.order.indexOf(id);
+    explore.blocked = false;
+  } else if (action === 'reshuffle') {
+    startExplore();
+  } else if (action === 'manual') {
+    setTimeout(() => {
+      explore.blocked = false;
+      render();
+    });
+    return;
+  }
+  render();
+}
+
 // --- Events ---
+
+window.addEventListener('hashchange', () => {
+  ui.view = viewFromHash();
+  render();
+  window.scrollTo(0, 0);
+});
+
+els.explore.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-explore-category]');
+  if (chip) {
+    explore.category = chip.dataset.exploreCategory;
+    startExplore();
+    return render();
+  }
+  const btn = e.target.closest('[data-ex]');
+  if (btn) onExplore(btn.dataset.ex, btn.dataset.id);
+});
+
 
 els.search.addEventListener('input', (e) => {
   ui.query = e.target.value;

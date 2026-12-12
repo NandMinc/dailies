@@ -337,6 +337,8 @@ body {
   margin: 12px 0 0;
   padding: 0;
   display: grid;
+  /* minmax(0, ...) so one long row can't widen the list past the screen */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -598,6 +600,26 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 14em;
+  min-width: 0;
+}
+
+/* The name and, for a user's own link, its "Your link" tag: side by side, stacked on a phone */
+.pl-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .pl-label {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .pl-own {
+    max-width: 100%;
+  }
 }
 
 .add-link {

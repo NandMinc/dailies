@@ -123,6 +123,19 @@ test('the same link twice is refused, and ✕ removes a link for good', async ({
   expect((await saved(page)).links).toEqual([]);
 });
 
+test('a long name and address never push the playlist buttons off the screen', async ({ page }) => {
+  await serverSays(page, { verdict: 'ok', reason: 'It works.', title: 'x' });
+  await page.locator('[data-action="playlist"][data-id="wordle"]').click();
+  await addLink(page, 'a-very-long-subdomain-for-testing.some-daily-puzzle-site.example.com/', 'Forty Characters Of Puzzle Name Right Here');
+  await expect(page.locator('.pl-item')).toHaveCount(2);
+  const width = page.viewportSize().width;
+  for (const button of await page.locator('.pl-actions .icon-btn').all()) {
+    const box = await button.boundingBox();
+    expect(box.x + box.width, 'a button runs off the right edge').toBeLessThanOrEqual(width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+});
+
 test('a javascript: link put into storage by hand never becomes a button', async ({ page }) => {
   await page.evaluate(() =>
     localStorage.setItem(

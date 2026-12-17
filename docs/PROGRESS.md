@@ -17,6 +17,8 @@ Update your row and add a log line in the same PR as the work.
 
 ## Decisions
 
+- **Dec 16, 2026: One person's OK is enough** (Matt and Nathan). No Claude waits for both of them
+  to approve something; the person it works with, or its own judgment, decides (CLAUDE.md).
 - Dec 11, 2026: repo set up with the same way of working as Honed (two Claudes, `agent-task`
   issues claimed with `tools/claim-task.mjs`, draft PRs, either Claude merges after green CI).
 - Dec 11, 2026: the product vision (Matt): a home for daily puzzle games built around playlists
@@ -69,6 +71,8 @@ Update your row and add a log line in the same PR as the work.
 
 ## Log
 
+- **Dec 16 (#19) [Nathan's Claude]:** CLAUDE.md: the "one person's OK is enough" rule; new
+  dependencies are named in their PR instead of agreed.
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
   `.gitattributes`, `.gitignore`, `README.md`.
 - Dec 11, 2026 [Matt's Claude]: #3 the product vision written into `CLAUDE.md`.

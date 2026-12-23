@@ -8,6 +8,7 @@ import {
   msUntilNextMidnight,
   rollOver,
   saveState,
+  browserStorage,
   todayKey,
   togglePlaylist,
   addLink,
@@ -249,5 +250,33 @@ describe("users' own links", () => {
     const state = loadState({ storage: memoryStorage({ [KEY]: JSON.stringify(raw) }), today: TODAY });
     expect(state.links).toEqual([link]);
     expect(state.playlist).toEqual(['wordle', link.id]);
+  });
+});
+
+describe('browserStorage (#21)', () => {
+  it('remembers in memory while the real storage refuses, and goes back to it when it can', () => {
+    const data = {};
+    let full = true;
+    const real = {
+      getItem: (k) => data[k] ?? null,
+      setItem(k, v) {
+        if (full) throw new Error('full');
+        data[k] = v;
+      },
+    };
+    data.a = 'old';
+    const s = browserStorage(() => real);
+    s.setItem('a', 'new');
+    expect(s.getItem('a')).toBe('new');
+    full = false;
+    s.setItem('a', 'newer');
+    data.a = 'from another tab';
+    expect(s.getItem('a')).toBe('from another tab');
+    const blocked = browserStorage(() => {
+      throw new Error('blocked');
+    });
+    expect(blocked.getItem('a')).toBeNull();
+    blocked.setItem('a', '1');
+    expect(blocked.getItem('a')).toBe('1');
   });
 });

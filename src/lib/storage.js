@@ -6,6 +6,34 @@ import { validStoredLink } from './links.js';
 
 export const KEY = 'dailies:v1';
 
+/**
+ * The browser's storage, or a stand-in that remembers until the page is closed (#21). Reading `localStorage`
+ * throws when the browser blocks site data, and saving throws when it's full; without the stand-in the page was blank,
+ * or went back to the older saved state each time its tab came back into view.
+ */
+export function browserStorage(get = () => globalThis.localStorage) {
+  const memory = new Map();
+  return {
+    getItem(key) {
+      if (memory.has(key)) return memory.get(key);
+      try {
+        return get().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    setItem(key, value) {
+      try {
+        get().setItem(key, value);
+        memory.delete(key);
+      } catch {
+        memory.set(key, value);
+      }
+    },
+  };
+}
+const browser = browserStorage();
+
 /** A date's calendar day in the local time zone, as YYYY-MM-DD. */
 export function todayKey(date = new Date()) {
   const y = date.getFullYear();
@@ -31,7 +59,7 @@ const ids = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => type
  * checked again as they load: one we'd never have made (a `javascript:` link put in by hand) is dropped,
  * and so is its place in the playlist.
  */
-export function loadState({ storage = globalThis.localStorage, today = todayKey() } = {}) {
+export function loadState({ storage = browser, today = todayKey() } = {}) {
   const raw = read(storage);
   const links = [];
   for (const link of Array.isArray(raw.links) ? raw.links.map(validStoredLink).filter(Boolean) : []) {
@@ -50,11 +78,11 @@ export function loadState({ storage = globalThis.localStorage, today = todayKey(
   };
 }
 
-export function saveState(state, { storage = globalThis.localStorage } = {}) {
+export function saveState(state, { storage = browser } = {}) {
   try {
     storage.setItem(KEY, JSON.stringify(state));
   } catch {
-    // Storage full or unavailable (e.g. private mode): the site still works, it just won't remember.
+    // Can't be saved: the site still works, it just won't remember.
   }
 }
 

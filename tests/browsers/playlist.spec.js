@@ -115,3 +115,16 @@ test('a blocked pop-up is reported, with a link to open the game', async ({ page
     'dailies-player',
   );
 });
+
+for (const [what, breakStorage] of [
+  ['blocked', () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError'); } })],
+  ['full', () => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; }],
+]) {
+  test(`with storage ${what}, the page works and remembers until it's closed (#21)`, async ({ page }) => {
+    await page.addInitScript(breakStorage);
+    await page.goto('/');
+    await addToPlaylist(page, 'wordle', 'globle');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // back from a game's tab
+    await expect(names(page)).toHaveText(['Wordle', 'Globle']);
+  });
+}

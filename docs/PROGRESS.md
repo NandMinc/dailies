@@ -71,6 +71,8 @@ Update your row and add a log line in the same PR as the work.
 
 ## Log
 
+- **Dec 22 (#21) [Nathan's Claude]:** Audit fixes: removing your own link while it's being played no longer breaks the
+  page; with browser storage blocked or full the page works and remembers until it's closed (`browserStorage`).
 - **Dec 16 (#19) [Nathan's Claude]:** CLAUDE.md: the "one person's OK is enough" rule; new
   dependencies are named in their PR instead of agreed.
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,

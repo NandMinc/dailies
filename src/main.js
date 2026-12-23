@@ -172,6 +172,8 @@ function render() {
 
   // Never draw yesterday's progress, even if the day changed while the tab sat open.
   state = rollOver(state, todayKey());
+  // The game being played can go: one of the user's own links, removed here or in another tab (#21)
+  if (runner.current && !itemById(runner.current)) stopRunner();
   const playedIds = state.played.ids;
   const games = playlistGames();
 

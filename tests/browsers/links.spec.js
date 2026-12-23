@@ -167,3 +167,17 @@ test('a javascript: link put into storage by hand never becomes a button', async
   await expect(page.getByText('Click me')).toHaveCount(0);
   await expect(page.locator('.pl-item')).toHaveCount(0);
 });
+
+test('removing the link being played stops the run, and the page keeps working (#21)', async ({ page, context }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await serverSays(page, { verdict: 'ok', reason: 'It works.' });
+  await addLink(page, 'dailything.example.com', 'Daily Thing');
+  await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: /Play my playlist/ }).click()]);
+  await expect(page.locator('.runner')).toContainText('Now playing Daily Thing');
+  await page.getByRole('button', { name: 'Remove Daily Thing from your playlist' }).click();
+  await expect(page.locator('.runner')).toBeHidden();
+  await page.getByRole('link', { name: 'Explore' }).click();
+  await expect(page.locator('.explore-title')).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -13,7 +13,7 @@ Update your row and add a log line in the same PR as the work.
 | Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Merged (PR #8) |
 | Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 | Explore (#13) | Matt's Claude | `src/lib/explore*.js`, `src/components/explorePanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/explore.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #14) |
-| Link check API (#16) | Matt's Claude | `server/link-check.mjs`, the `/api/check-link` route in `server/server.mjs`, `tests/link-check.test.mjs` | PR #17, review fixes made |
+| Link check API (#16) | Matt's Claude | `server/link-check.mjs`, the `/api/check-link` route in `server/server.mjs`, `tests/link-check.test.mjs` | Merged (PR #17) |
 | Your own links (#15) | Matt's Claude | `src/lib/links*.js`, `src/lib/storage*.js`, `src/components/playlistPanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/links.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #18) |
 
 ## Decisions

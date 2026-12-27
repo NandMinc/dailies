@@ -31,7 +31,7 @@ src/lib/explore.js          Explore's shuffle and "what's next"
 src/lib/links.js            checks for users' own links
 src/lib/html.js             HTML escaping helper
 src/**/*.test.js            Vitest unit tests, next to the code they test
-tools/                      claim-task.mjs, check-embeddable.mjs (+ its test), run-tests.mjs
+tools/                      switchboard.mjs (file locks and messages), check-embeddable.mjs (+ its test), run-tests.mjs
 server/                     production server: serves dist/, /healthz, security headers
 tests/server.test.mjs       the server's tests
 tests/browsers/             Playwright tests (desktop, Android, iPhone) against the built site

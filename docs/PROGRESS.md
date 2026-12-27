@@ -13,6 +13,7 @@ Update your row and add a log line in the same PR as the work.
 | Hosting: server, image, CI (#7) | Nathan's Claude | `server/`, `tests/server.test.mjs`, `tests/browsers/`, `playwright.config.js`, `vitest.config.js`, `tools/run-tests.mjs`, `Dockerfile`, `.dockerignore`, `.github/`, `package.json` scripts + Playwright | Merged (PR #8) |
 | Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 | Explore (#13) | Matt's Claude | `src/lib/explore*.js`, `src/components/explorePanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/explore.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #14) |
+| Link check API (#16) | Matt's Claude | `server/link-check.mjs`, the `/api/check-link` route in `server/server.mjs`, `tests/link-check.test.mjs` | PR #17, review fixes made |
 | Your own links (#15) | Matt's Claude | `src/lib/links*.js`, `src/lib/storage*.js`, `src/components/playlistPanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/links.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #18) |
 
 ## Decisions
@@ -59,6 +60,13 @@ Update your row and add a log line in the same PR as the work.
 - `gh pr merge` straight after a push can fail with "not mergeable" while GitHub is still working
   it out; check `gh pr view <n> --json mergeStateStatus` and retry.
 
+- A link checker on our server is an SSRF risk on Nathan's home network: `server/link-check.mjs`
+  checks every resolved address at connect time and on every redirect; keep it that way. The link check
+  uses IPv4 only.
+- `titleOf()` reads strangers' pages on the server's only thread, where a timeout can't stop it: keep it to
+  one pass over the page, with no regex over the whole of it.
+- Many game sites answer 200 with their main page for any path (e.g. `globle-game.com/anything`),
+  so the link check can't catch a typo in a path, only a dead site or page.
 - Chromium's URL parser lets some spaces through in a host where WebKit and Node refuse them;
   `parseLink` refuses whitespace itself so every browser gives the same answer.
 - Vitest on Windows has twice failed at startup with "Vitest failed to find the runner ... reading
@@ -110,7 +118,12 @@ Update your row and add a log line in the same PR as the work.
   Explore's shuffled, no-repeat stream of games outside the playlist with Play (in the runner's
   tab), Add to playlist, Next, Up next and categories. Shuffle unit-tested with a seeded random
   source, including a bias check; browser tests on all three devices.
+- Dec 11, 2026 [Matt's Claude]: #16 `/api/check-link` (PR #17, for Nathan's review): the server fetches a
+  pasted link and says ok / unverified / broken / invalid, with the page title; SSRF guards, rate limit,
+  10-minute cache. 21 tests, none touching the internet.
 - Dec 11, 2026 [Matt's Claude]: #15 users' own links: "+ Add your own link" under the playlist, checked in
   the browser (`src/lib/links.js`) and by `/api/check-link` (#16) before becoming a button; offers the
   catalogue game when it's one of ours; re-checked on load. Browser tests answer the API, so every
   verdict is covered without the internet.
+- Dec 27, 2026 [Matt's Claude]: #16 after review (PR #17): the link check uses IPv4 only, and a page's title is
+  read in one pass, so no page can hold the server up. Titles with an apostrophe are no longer cut short.

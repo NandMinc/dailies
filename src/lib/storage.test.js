@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { linkId } from './links.js';
 import {
   KEY,
   loadState,
@@ -7,8 +8,11 @@ import {
   msUntilNextMidnight,
   rollOver,
   saveState,
+  browserStorage,
   todayKey,
   togglePlaylist,
+  addLink,
+  removeLink,
   toggleIn,
   togglePlayed,
 } from './storage.js';
@@ -36,6 +40,7 @@ describe('loadState', () => {
   it('starts empty when nothing is stored', () => {
     expect(loadState({ storage: memoryStorage(), today: '2026-12-11' })).toEqual({
       playlist: [],
+      links: [],
       played: { date: '2026-12-11', ids: [] },
     });
   });
@@ -64,7 +69,7 @@ describe('loadState', () => {
       '{"playlist":{"0":"wordle"},"favorites":[1,null]}',
     ]) {
       const state = loadState({ storage: memoryStorage({ [KEY]: bad }), today: '2026-12-11' });
-      expect(state).toEqual({ playlist: [], played: { date: '2026-12-11', ids: [] } });
+      expect(state).toEqual({ playlist: [], links: [], played: { date: '2026-12-11', ids: [] } });
     }
   });
 
@@ -84,7 +89,7 @@ describe('loadState', () => {
   it('saves the playlist and no longer writes pins', () => {
     const storage = memoryStorage({ [KEY]: '{"favorites":["globle"]}' });
     saveState(loadState({ storage, today: '2026-12-11' }), { storage });
-    expect(JSON.parse(storage.data[KEY])).toEqual({ playlist: ['globle'], played: { date: '2026-12-11', ids: [] } });
+    expect(JSON.parse(storage.data[KEY])).toEqual({ playlist: ['globle'], links: [], played: { date: '2026-12-11', ids: [] } });
   });
 
   it('keeps working when storage throws', () => {
@@ -210,5 +215,68 @@ describe('msUntilNextMidnight', () => {
       const next = new Date(now.getTime() + msUntilNextMidnight(now));
       expect([next.getHours(), next.getMinutes(), todayKey(next)]).toEqual([0, 0, day]);
     }
+  });
+});
+
+describe("users' own links", () => {
+  const url = 'https://example.org/daily';
+  const link = { id: linkId(url), name: 'Daily', url };
+  const s0 = { playlist: ['wordle'], links: [], played: { date: TODAY, ids: [] } };
+
+  it('addLink puts the link at the end of the playlist, once', () => {
+    const s1 = addLink(s0, link, TODAY);
+    expect(s1.playlist).toEqual(['wordle', link.id]);
+    expect(s1.links).toEqual([link]);
+    expect(addLink(s1, link, TODAY)).toBe(s1);
+  });
+
+  it('removeLink takes it out of the playlist and forgets it', () => {
+    const s2 = removeLink(addLink(s0, link, TODAY), link.id, TODAY);
+    expect(s2.playlist).toEqual(['wordle']);
+    expect(s2.links).toEqual([]);
+  });
+
+  it('a saved link survives a reload', () => {
+    const storage = memoryStorage();
+    saveState(addLink(s0, link, TODAY), { storage });
+    const back = loadState({ storage, today: TODAY });
+    expect(back.links).toEqual([link]);
+    expect(back.playlist).toEqual(['wordle', link.id]);
+  });
+
+  it('drops stored links we would never have made, and their places in the playlist', () => {
+    const evil = { id: linkId('javascript:alert(1)'), name: 'Click me', url: 'javascript:alert(1)' };
+    const raw = { playlist: ['wordle', evil.id, link.id, 'link-orphan'], links: [evil, link, link] };
+    const state = loadState({ storage: memoryStorage({ [KEY]: JSON.stringify(raw) }), today: TODAY });
+    expect(state.links).toEqual([link]);
+    expect(state.playlist).toEqual(['wordle', link.id]);
+  });
+});
+
+describe('browserStorage (#21)', () => {
+  it('remembers in memory while the real storage refuses, and goes back to it when it can', () => {
+    const data = {};
+    let full = true;
+    const real = {
+      getItem: (k) => data[k] ?? null,
+      setItem(k, v) {
+        if (full) throw new Error('full');
+        data[k] = v;
+      },
+    };
+    data.a = 'old';
+    const s = browserStorage(() => real);
+    s.setItem('a', 'new');
+    expect(s.getItem('a')).toBe('new');
+    full = false;
+    s.setItem('a', 'newer');
+    data.a = 'from another tab';
+    expect(s.getItem('a')).toBe('from another tab');
+    const blocked = browserStorage(() => {
+      throw new Error('blocked');
+    });
+    expect(blocked.getItem('a')).toBeNull();
+    blocked.setItem('a', '1');
+    expect(blocked.getItem('a')).toBe('1');
   });
 });

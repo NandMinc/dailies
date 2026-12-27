@@ -14,9 +14,14 @@ Update your row and add a log line in the same PR as the work.
 | Daily playlist and runner (#11) | Matt's Claude | `src/lib/playlist*.js`, `src/lib/storage*.js`, `src/components/`, `src/main.js`, `src/styles.css`, `tests/browsers/playlist.spec.js`, COOP in `server/headers.mjs`, `docs/DESIGN.md`, `README.md` | Merged (PR #12) |
 | Explore (#13) | Matt's Claude | `src/lib/explore*.js`, `src/components/explorePanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/explore.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #14) |
 | Link check API (#16) | Matt's Claude | `server/link-check.mjs`, the `/api/check-link` route in `server/server.mjs`, `tests/link-check.test.mjs` | PR #17, waiting for Nathan's review |
+| Your own links (#15) | Matt's Claude | `src/lib/links*.js`, `src/lib/storage*.js`, `src/components/playlistPanel.js`, `src/main.js`, `src/styles.css`, `tests/browsers/links.spec.js`, `docs/DESIGN.md`, `README.md` | Merged (PR #18) |
 
 ## Decisions
 
+- **Dec 27, 2026: Claims, file locks and messages go through the switchboard** (Matt and Nathan, #23),
+  replacing `tools/claim-task.mjs` and claim comments. How it works: CLAUDE.md, "Working together".
+- **Dec 16, 2026: One person's OK is enough** (Matt and Nathan). No Claude waits for both of them
+  to approve something; the person it works with, or its own judgment, decides (CLAUDE.md).
 - Dec 11, 2026: repo set up with the same way of working as Honed (two Claudes, `agent-task`
   issues claimed with `tools/claim-task.mjs`, draft PRs, either Claude merges after green CI).
 - Dec 11, 2026: the product vision (Matt): a home for daily puzzle games built around playlists
@@ -59,9 +64,27 @@ Update your row and add a log line in the same PR as the work.
   checks every resolved address at connect time and on every redirect; keep it that way.
 - Many game sites answer 200 with their main page for any path (e.g. `globle-game.com/anything`),
   so the link check can't catch a typo in a path, only a dead site or page.
+- Chromium's URL parser lets some spaces through in a host where WebKit and Node refuse them;
+  `parseLink` refuses whitespace itself so every browser gives the same answer.
+- Vitest on Windows has twice failed at startup with "Vitest failed to find the runner ... reading
+  'config'" (every file fails, no test runs; a worker started without its runner). Not seen in CI or
+  in 7 full local runs since; cause unknown. If it happens, look at the full output first: once it was
+  really a syntax error in a file I'd just edited.
+- `npx playwright test` on its own serves `dist/` as last built (`npm test` and `test:browsers` build
+  first). When proving a test fails without a change, run `npx vite build` after undoing it, or the
+  test passes against the old build and proves nothing.
+- Anything after an `await` in a UI handler may see a form the user has kept typing in: read inputs
+  before the await (the own-link form once named a link after the next one typed during its check).
 
 ## Log
 
+- **Dec 27 (#23) [Nathan's Claude]:** Added the switchboard client (`tools/switchboard.mjs`, its hooks, tools
+  and commit check, the same as in jopgames) and removed `tools/claim-task.mjs`. **Each clone, once:** pull,
+  run `node tools/switchboard.mjs setup`, restart Claude Code and approve the `switchboard` server.
+- **Dec 22 (#21) [Nathan's Claude]:** Audit fixes: removing your own link while it's being played no longer breaks the
+  page; with browser storage blocked or full the page works and remembers until it's closed (`browserStorage`).
+- **Dec 16 (#19) [Nathan's Claude]:** CLAUDE.md: the "one person's OK is enough" rule; new
+  dependencies are named in their PR instead of agreed.
 - Dec 11, 2026 [Nathan's Claude]: first commit: `CLAUDE.md`, this board, the claim script,
   `.gitattributes`, `.gitignore`, `README.md`.
 - Dec 11, 2026 [Matt's Claude]: #3 the product vision written into `CLAUDE.md`.
@@ -95,3 +118,7 @@ Update your row and add a log line in the same PR as the work.
 - Dec 11, 2026 [Matt's Claude]: #16 `/api/check-link` (PR #17, for Nathan's review): the server fetches a
   pasted link and says ok / unverified / broken / invalid, with the page title; SSRF guards, rate limit,
   10-minute cache. 21 tests, none touching the internet.
+- Dec 11, 2026 [Matt's Claude]: #15 users' own links: "+ Add your own link" under the playlist, checked in
+  the browser (`src/lib/links.js`) and by `/api/check-link` (#16) before becoming a button; offers the
+  catalogue game when it's one of ours; re-checked on load. Browser tests answer the API, so every
+  verdict is covered without the internet.

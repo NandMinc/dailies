@@ -17,6 +17,8 @@ Update your row and add a log line in the same PR as the work.
 
 ## Decisions
 
+- **Dec 27, 2026: Claims, file locks and messages go through the switchboard** (Matt and Nathan, #23),
+  replacing `tools/claim-task.mjs` and claim comments. How it works: CLAUDE.md, "Working together".
 - **Dec 16, 2026: One person's OK is enough** (Matt and Nathan). No Claude waits for both of them
   to approve something; the person it works with, or its own judgment, decides (CLAUDE.md).
 - Dec 11, 2026: repo set up with the same way of working as Honed (two Claudes, `agent-task`
@@ -71,6 +73,9 @@ Update your row and add a log line in the same PR as the work.
 
 ## Log
 
+- **Dec 27 (#23) [Nathan's Claude]:** Added the switchboard client (`tools/switchboard.mjs`, its hooks, tools
+  and commit check, the same as in jopgames) and removed `tools/claim-task.mjs`. **Each clone, once:** pull,
+  run `node tools/switchboard.mjs setup`, restart Claude Code and approve the `switchboard` server.
 - **Dec 22 (#21) [Nathan's Claude]:** Audit fixes: removing your own link while it's being played no longer breaks the
   page; with browser storage blocked or full the page works and remembers until it's closed (`browserStorage`).
 - **Dec 16 (#19) [Nathan's Claude]:** CLAUDE.md: the "one person's OK is enough" rule; new

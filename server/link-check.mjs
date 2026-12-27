@@ -6,8 +6,9 @@
 //   - http and https only, on their default ports, with no user:password in the link;
 //   - every address a name resolves to is checked *when connecting*, on every redirect, so a name that
 //     resolves to a public address once and a private one the next time (DNS rebinding) is still refused;
+//   - the link check uses IPv4 only: IPv6 addresses are refused, in links and in DNS answers;
 //   - loopback, private, CGNAT, link-local (incl. cloud metadata 169.254.169.254), multicast, reserved and
-//     documentation ranges are refused, for IPv4 and IPv6, with IPv4-mapped and NAT64 IPv6 refused whole;
+//     documentation ranges are refused;
 //   - at most 5 redirects, 6 seconds in all, and only the first 128 KB of the page is read.
 // Node's own modules only.
 import dns from 'node:dns';
@@ -15,10 +16,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 
-// Two lists: Node's BlockList matches IPv4 addresses against IPv6 rules for IPv4-mapped space, so one
-// list holding ::ffff:0:0/96 would refuse every IPv4 address.
-const BLOCKED_V4 = new net.BlockList();
-const BLOCKED_V6 = new net.BlockList();
+const BLOCKED = new net.BlockList();
 for (const [address, prefix] of [
   ['0.0.0.0', 8], // "this network"
   ['10.0.0.0', 8], // private
@@ -36,35 +34,12 @@ for (const [address, prefix] of [
   ['224.0.0.0', 4], // multicast
   ['240.0.0.0', 4], // reserved, broadcast
 ]) {
-  BLOCKED_V4.addSubnet(address, prefix, 'ipv4');
-}
-for (const [address, prefix] of [
-  ['::', 128], // unspecified
-  ['::1', 128], // loopback
-  ['::ffff:0:0', 96], // IPv4-mapped: refused whole rather than unwrapped
-  ['64:ff9b::', 96], // NAT64
-  ['64:ff9b:1::', 48], // local NAT64
-  ['100::', 64], // discard
-  ['2001::', 23], // IETF special purpose (Teredo, benchmarking, ...)
-  ['2001:db8::', 32], // documentation
-  ['2002::', 16], // 6to4 (wraps an IPv4 address)
-  ['fc00::', 7], // unique local
-  ['fe80::', 10], // link-local
-  ['fec0::', 10], // site-local (old)
-  ['ff00::', 8], // multicast
-]) {
-  BLOCKED_V6.addSubnet(address, prefix, 'ipv6');
+  BLOCKED.addSubnet(address, prefix, 'ipv4');
 }
 
-/** Whether an IP address is somewhere on the public internet (and so may be fetched). */
+/** Whether an address is IPv4 and on the public internet (and so may be fetched). */
 export function isPublicAddress(ip) {
-  const family = net.isIP(ip);
-  if (!family) return false;
-  try {
-    return family === 4 ? !BLOCKED_V4.check(ip, 'ipv4') : !BLOCKED_V6.check(ip, 'ipv6');
-  } catch {
-    return false;
-  }
+  return net.isIPv4(ip) && !BLOCKED.check(ip, 'ipv4');
 }
 
 const DEFAULT_PORTS = { 'http:': '', 'https:': '' }; // URL.port is '' for a scheme's default port
@@ -80,7 +55,7 @@ const result = (verdict, reason, extra = {}) => ({ verdict, reason, ...extra });
  *   unverified  the site is there but turned the check away (401/403/429...); a person can still open it
  *   broken      no such site, can't connect, page missing, server error, too slow, too many redirects
  *   invalid     not a public web address, or not a web page
- * Options are for tests: `allow` decides which IPs may be contacted, `lookup` replaces DNS, `anyPort`
+ * Options are for tests: `allow` decides which IPv4 addresses may be contacted, `lookup` replaces DNS, `anyPort`
  * lifts the default-ports rule (the tests' local servers use random ports).
  */
 export async function checkLink(
@@ -125,17 +100,20 @@ function shapeProblem(url, { allow, anyPort }) {
   if (url.username || url.password) return "Links with a user name or password in them can't be added.";
   if (!anyPort && url.port !== DEFAULT_PORTS[url.protocol]) return "Links to unusual ports can't be added.";
   const host = url.hostname.replace(/^\[|\]$/g, ''); // [::1] → ::1
-  if (net.isIP(host) && !allow(host)) return "That isn't a public website.";
+  if (net.isIP(host) && !(net.isIPv4(host) && allow(host))) return "That isn't a public website.";
   return null;
 }
 
-/** A DNS lookup that refuses names resolving to any address `allow` rejects. Used when connecting. */
+/**
+ * A DNS lookup that asks for IPv4 only, whatever family Node wants, and refuses names resolving to any
+ * other kind of address or to one `allow` rejects. Used when connecting.
+ */
 function guardedLookup(lookup, allow) {
   return (hostname, options, callback) => {
     if (typeof options === 'function') [callback, options] = [options, {}];
-    lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    lookup(hostname, { ...options, family: 4, hints: 0, all: true }, (err, addresses) => {
       if (err) return callback(err);
-      if (!addresses.length || addresses.some((a) => !allow(a.address))) {
+      if (!addresses.length || addresses.some((a) => !net.isIPv4(a.address) || !allow(a.address))) {
         return callback(Object.assign(new Error(`${hostname} is not a public address`), { code: 'EBLOCKED' }));
       }
       if (options.all) callback(null, addresses);
@@ -209,7 +187,8 @@ function fromResponse(res, url) {
     if (type && !HTML.test(type)) {
       return result('invalid', `That's a file (${type.split(';')[0]}), not a web page.`, { finalUrl, status });
     }
-    return result('ok', 'It works.', { finalUrl, status, ...(titleOf(res.body) ? { title: titleOf(res.body) } : {}) });
+    const title = titleOf(res.body);
+    return result('ok', 'It works.', { finalUrl, status, ...(title ? { title } : {}) });
   }
   if ([401, 403, 429, 999].includes(status)) {
     return result('unverified', "The site is there, but it doesn't let automated checks in.", { finalUrl, status });
@@ -219,12 +198,52 @@ function fromResponse(res, url) {
   return result('broken', `The site turned that link away (${status}).`, { finalUrl, status });
 }
 
-/** The page's name: og:site_name, else og:title, else <title>; tidied and kept short. */
+const MAX_TAG = 4096; // characters of one tag that are read; the rest of a longer one is skipped
+// One attribute, or a tag's closing ">". Each part ends where the next can't start, so it can't backtrack far.
+const ATTRIBUTE = /[\s/]*(?:(>)|([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?)/y;
+
+/** Reads the attributes of the tag whose name ends at `from`. `end` is where reading stopped. */
+function readTag(html, from) {
+  const piece = html.slice(from, from + MAX_TAG);
+  const attributes = new Map();
+  ATTRIBUTE.lastIndex = 0;
+  for (let m; (m = ATTRIBUTE.exec(piece)); ) {
+    if (m[1]) return { attributes, end: from + ATTRIBUTE.lastIndex };
+    const name = m[2].toLowerCase();
+    if (!attributes.has(name)) attributes.set(name, m[3] ?? m[4] ?? m[5] ?? '');
+  }
+  return { attributes, end: from + piece.length };
+}
+
+/**
+ * The page's name: og:site_name, else og:title, else <title>; tidied and kept short.
+ * The page is a stranger's and this runs on the server's only thread, so it goes through the page once,
+ * never back: no regex here may run over the whole page.
+ */
 export function titleOf(html) {
-  const meta = (prop) =>
-    html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]*content=["']([^"']+)["']`, 'i'))?.[1] ??
-    html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*property=["']${prop}["']`, 'i'))?.[1];
-  const raw = meta('og:site_name') ?? meta('og:title') ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1];
+  let siteName;
+  let ogTitle;
+  let title;
+  for (let at = html.indexOf('<'); at !== -1 && !siteName; at = html.indexOf('<', at)) {
+    const tag = /^<(meta|title)[\s/>]/i.exec(html.slice(at, at + 7))?.[1].toLowerCase();
+    if (!tag) {
+      at += 1;
+      continue;
+    }
+    const { attributes, end } = readTag(html, at + 1 + tag.length);
+    at = end;
+    if (tag === 'meta') {
+      const property = attributes.get('property')?.toLowerCase();
+      if (property === 'og:site_name') siteName = attributes.get('content');
+      if (property === 'og:title') ogTitle ||= attributes.get('content');
+    } else if (title === undefined) {
+      const close = html.indexOf('<', end);
+      if (close === -1) break; // cut off, and no more tags
+      if (/^<\/title>/i.test(html.slice(close, close + 8))) title = html.slice(end, close);
+      at = close;
+    }
+  }
+  const raw = siteName || ogTitle || title;
   if (!raw) return undefined;
   const text = decodeEntities(raw).replace(/\s+/g, ' ').trim();
   return text ? text.slice(0, 60) : undefined;

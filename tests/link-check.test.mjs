@@ -36,6 +36,7 @@ beforeAll(async () => {
     if (path === '/loop') return res.writeHead(301, { location: '/loop' }).end();
     if (path === '/to-private') return res.writeHead(302, { location: 'http://10.0.0.1/' }).end();
     if (path === '/to-metadata') return res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data/' }).end();
+    if (path === '/to-ipv6') return res.writeHead(302, { location: 'http://[2606:4700::6810:84e5]/' }).end();
     if (path === '/to-name') return res.writeHead(302, { location: `http://inside.test:${site.address().port}/game` }).end();
     if (path === '/slow') return setTimeout(() => res.end('<title>late</title>'), 2000);
     if (path === '/huge') {
@@ -56,15 +57,16 @@ afterAll(() => new Promise((ok) => site.close(ok)));
 // For the local site: allow only 127.0.0.1 (it stands in for "a public site"), and any port.
 const local = { allow: (ip) => ip === '127.0.0.1', anyPort: true };
 // Fake DNS: names in the map resolve there; anything else doesn't exist.
-const fakeDns = (map) => (hostname, options, cb) => {
-  const addresses = map[hostname];
-  if (!addresses) return cb(Object.assign(new Error('not found'), { code: 'ENOTFOUND' }));
+// Like real DNS it gives only the family asked for; `stubborn` gives everything, whatever was asked.
+const fakeDns = (map, { stubborn = false } = {}) => (hostname, options, cb) => {
+  const addresses = map[hostname]?.filter((a) => stubborn || !options.family || options.family === (a.includes(':') ? 6 : 4));
+  if (!addresses?.length) return cb(Object.assign(new Error('not found'), { code: 'ENOTFOUND' }));
   cb(null, addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })));
 };
 
 describe('isPublicAddress', () => {
   it('accepts public addresses', () => {
-    for (const ip of ['8.8.8.8', '1.1.1.1', '151.101.1.164', '2606:4700::6810:84e5', '2001:4860:4860::8888']) {
+    for (const ip of ['8.8.8.8', '1.1.1.1', '151.101.1.164']) {
       expect(isPublicAddress(ip), ip).toBe(true);
     }
   });
@@ -79,8 +81,9 @@ describe('isPublicAddress', () => {
     }
   });
 
-  it('refuses the IPv6 equivalents, including IPv4-mapped and NAT64 addresses', () => {
+  it('refuses every IPv6 address: the link check uses IPv4 only', () => {
     for (const ip of [
+      '2606:4700::6810:84e5', '2001:4860:4860::8888',
       '::1', '::', 'fe80::1', 'fc00::1', 'fd12:3456::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:8.8.8.8',
       '64:ff9b::7f00:1', '2002:7f00:1::1', '2001:db8::1', 'fec0::1',
     ]) {
@@ -140,6 +143,37 @@ describe('checkLink refuses anything that is not a public website', () => {
   });
 });
 
+describe('the link check uses IPv4 only', () => {
+  // Everything is allowed here, so only the IPv4 rule can refuse
+  const any = { allow: () => true, anyPort: true };
+
+  it('refuses an IPv6 address in a link, also after a redirect', async () => {
+    expect((await checkLink('http://[2606:4700::6810:84e5]/', any)).verdict).toBe('invalid');
+    expect((await checkLink('http://[2606:4700::6810:84e5]/')).verdict).toBe('invalid');
+    expect((await checkLink(`${base}/to-ipv6`, any)).verdict).toBe('invalid');
+  });
+
+  it('refuses a name with only IPv6 addresses, or any in the answer', async () => {
+    const names = { 'six.test': ['2606:4700::6810:84e5'], 'both.test': ['127.0.0.1', '2606:4700::6810:84e5'] };
+    const url = (name) => `http://${name}:${site.address().port}/game`;
+    expect((await checkLink(url('six.test'), { ...any, lookup: fakeDns(names) })).verdict).toBe('broken');
+    const lookup = fakeDns(names, { stubborn: true });
+    expect((await checkLink(url('six.test'), { ...any, lookup })).verdict).toBe('invalid');
+    expect((await checkLink(url('both.test'), { ...any, lookup })).verdict).toBe('invalid');
+  });
+
+  it('connects over IPv4 to a name with both', async () => {
+    const asked = [];
+    const dns = fakeDns({ 'both.test': ['2606:4700::6810:84e5', '127.0.0.1'] });
+    const lookup = (hostname, options, cb) => {
+      asked.push(options.family);
+      dns(hostname, options, cb);
+    };
+    expect((await checkLink(`http://both.test:${site.address().port}/game`, { ...any, lookup })).verdict).toBe('ok');
+    expect(asked).toEqual([4]);
+  });
+});
+
 describe('checkLink verdicts', () => {
   it('ok for a web page, with its tidied title', async () => {
     expect(await checkLink(`${base}/game`, local)).toEqual({
@@ -192,6 +226,30 @@ describe('titleOf', () => {
     expect(titleOf('<meta content="Wafflé" property="og:site_name">')).toBe('Wafflé');
     expect(titleOf('<p>no title</p>')).toBeUndefined();
     expect(titleOf('<title>   </title>')).toBeUndefined();
+  });
+
+  it('reads tags as pages really write them', () => {
+    expect(titleOf('<TITLE data-x="a>b">One</TITLE><title>Two</title>')).toBe('One');
+    expect(titleOf("<meta name=x property='og:title' content='Say \"hi\"' /><title>No</title>")).toBe('Say "hi"');
+    expect(titleOf('<meta property="og:title" content="Don\'t > Do">')).toBe("Don't > Do");
+    expect(titleOf('<meta property="og:title" content="Page"><meta property="og:site_name" content="Site">')).toBe('Site');
+    expect(titleOf('<meta property="og:site_name" content=""><title>Fallback</title>')).toBe('Fallback');
+    expect(titleOf(`<meta name="description" content="${'x'.repeat(10_000)}"><title>After a long one</title>`)).toBe('After a long one');
+    expect(titleOf('<titles>no</titles><metadata>no</metadata><title>cut off')).toBeUndefined();
+  });
+
+  it('stays quick on pages made to be slow to read', () => {
+    const size = 128 * 1024;
+    for (const piece of [
+      '<meta property="og:title" ', '<meta', '<title', '<meta ', '<title>', '<', ' ', '<meta' + ' '.repeat(4000) + '=', '<meta a="', "<meta a='b=\"", '&', '&a',
+    ]) {
+      const page = piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
+      for (const html of [page, `<meta ${page}`, `<title>${page}</title>`]) {
+        const from = performance.now();
+        titleOf(html);
+        expect(performance.now() - from, piece.slice(0, 30)).toBeLessThan(100);
+      }
+    }
   });
 });
 

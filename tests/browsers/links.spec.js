@@ -1,6 +1,6 @@
 // Users' own links (#15) in real browsers, served by the real server. The server's link check
 // (/api/check-link, #16) is answered here, so each verdict can be tested without touching the internet;
-// where it isn't answered, the real server has no such endpoint (404) and the page says it couldn't test.
+// unless a test says otherwise the answer is 404, as from a server without the check (the dev server).
 import { expect, test } from '@playwright/test';
 
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('dailies:v1') ?? 'null'));
@@ -26,6 +26,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>site</title>' }),
   );
+  await serverSays(page, {}, 404);
   await page.goto('/');
   await page.getByText('+ Add your own link').click();
 });
@@ -69,7 +70,6 @@ test('a site that turns the check away is added, with a note', async ({ page }) 
 });
 
 test('without the server check, a valid address is added with a note', async ({ page }) => {
-  // No route: the real server answers 404 for /api/check-link until #16 is deployed.
   await addLink(page, 'https://example.org/daily');
   await expect(status(page)).toContainText("couldn't test that it loads from here");
   await expect(page.locator('.pl-name')).toHaveText(['example.org']);
